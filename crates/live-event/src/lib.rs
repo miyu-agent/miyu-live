@@ -178,6 +178,9 @@ pub enum Connection {
     Connected {
         /// 真实的房间号。
         room_id: u64,
+        /// 这一次连上以前读到的房间信息里，直播间现在在不在播：`Some(true)` 在播，`Some(false)` 没在播，`None` 读不到
+        /// （平台没给、给的值认不得）。每次重连都重新读。
+        live: Option<bool>,
     },
     /// 断了；`retry_in_ms` 毫秒后重连。
     Disconnected {

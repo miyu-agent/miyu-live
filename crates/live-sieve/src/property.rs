@@ -133,7 +133,10 @@ impl World {
                 kind: CountKind::OnlineRank,
                 value: self.rng.range(0, 9_999),
             },
-            96 => Event::Connection(Connection::Connected { room_id: 1 }),
+            96 => Event::Connection(Connection::Connected {
+                room_id: 1,
+                live: None,
+            }),
             97 => Event::LiveStart,
             98 => Event::LiveEnd,
             _ => Event::Chat(self.chat()),

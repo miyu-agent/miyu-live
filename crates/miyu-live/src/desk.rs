@@ -20,7 +20,11 @@
 //!
 //! `conversation.write` 回 `no_scene`（对话引擎的宿主重启了，场景没有了）：重新交场景（带着同一份禁词）、报插件，这一条
 //! 重发一次。回 `busy`（引擎那边还没播的回答排满了）：这一条不重发，当成没看到，记数。
+//!
+//! 在不在播（施工 LV-64）：每转一圈照共用的 [`Air`] 交场景、关场景（`air.rs`）；场景没交的时候来的行不记进会话、不问
+//! 判官、不交给引擎，记进流量的 `off_air`。
 
+mod air;
 mod gone;
 mod inbox;
 
@@ -30,6 +34,7 @@ use std::time::Duration;
 use miyu_ext::Core;
 use serde_json::{Value, json};
 
+use crate::air::Air;
 use crate::bench::{self, Bench, Job, Submit, Verdict};
 use crate::clock::Clock;
 use crate::eventlog::EventLog;
@@ -62,7 +67,7 @@ pub struct Tally {
     pub write_failed: u64,
     /// 重交场景的次数。
     pub rescened: u64,
-    /// 直播会话被删了、重开时丢掉的（排着等判的、照先后等着交的，施工 LV-48 丁）。
+    /// 直播会话被删了、重开时丢掉的（排着等判的、照先后等着交的，施工 LV-48 丁）；下播关场景时丢掉的也记在这里（施工 LV-64）。
     pub stale: u64,
 }
 
@@ -106,8 +111,10 @@ pub struct Desk {
     senders: Senders,
     /// 直播会话被删了时怎么重开（`on` 造的；没有的照旧记成「记不进」）。
     reopen: Option<Reopen>,
-    /// 问判官的线程是第几批：重开一次加一，旧的那一批问回来的结论不认。
+    /// 问判官的线程是第几批：重开、下播一次加一，旧的那一批问回来的结论不认。
     epoch: u64,
+    /// 在不在播、场景交了没有（`on` 造的，和弹幕的那一头共用；没给的当成人手动开的，一直交着）。
+    air: Arc<Mutex<Air>>,
 }
 
 impl Desk {
@@ -151,7 +158,15 @@ impl Desk {
             senders: Senders::default(),
             reopen: None,
             epoch: 0,
+            air: Arc::new(Mutex::new(Air::forced())),
         }
+    }
+
+    /// 在不在播照 `air`（施工 LV-64）。
+    #[must_use]
+    pub fn air(mut self, air: Arc<Mutex<Air>>) -> Desk {
+        self.air = air;
+        self
     }
 
     /// 直播会话被删了时照它重开（施工 LV-48 丁）。
@@ -202,6 +217,7 @@ impl Desk {
     pub fn run(mut self) {
         let inbox = Arc::clone(&self.inbox);
         loop {
+            self.air_tick();
             match inbox.next(WAIT) {
                 Next::Closed => break,
                 Next::Entry(entry) => self.handle(&entry),
@@ -242,6 +258,8 @@ impl Desk {
                     self.gone();
                 }
             }
+            // 交、关场景在每一圈的开头做（`air.rs`）。
+            Signal::Air => {}
         }
     }
 
@@ -258,6 +276,10 @@ impl Desk {
 
     /// 记一条；要判的照规矩判（判完要接的照先后告诉引擎），别的马上告诉引擎。
     pub fn handle(&mut self, entry: &Entry) {
+        if !lock(&self.air).is_handed() {
+            lock(&self.watch).off_air += 1;
+            return;
+        }
         self.sent += 1;
         let msg = format!("{}-{}", self.stamp, self.sent);
         let mut venue = json!({"msg": msg, "ambient": true});

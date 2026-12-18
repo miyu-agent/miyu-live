@@ -8,6 +8,10 @@
 //! （施工 LV-40 甲）；直播开着时马上改直播会话的沙盒（[`crate::sandbox`]，施工 LV-28 乙）、马上把新的规矩交给记行的
 //! 那一头（[`crate::reply`]，施工 LV-35 丙）、马上换筛子的预算（施工 LV-41 乙）。
 //!
+//! 直播间没在播的时候只连着、不把直播会话交给对话引擎（施工 LV-64，[`crate::air`]）；下播关了场景的时候清空字幕。
+//! `status` 多一句说现在在播、没在播还是人手动开的（JSON 的 `air`）。`on` 和自己连一样照在不在播算，带 `now` 的
+//! （`miyu live on --now`）不管在不在播都交（`on.rs`）。
+//!
 //! 不发系统通知（清单没有 `notify`），不放提示音。
 
 use std::path::Path;
@@ -17,6 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use miyu_ext::{Core, Extension, Method, MethodError, Reply, Tool};
 use serde_json::{Value, json};
 
+use crate::air::View;
 use crate::clock::Clock;
 use crate::eventlog::EventLog;
 use crate::human::{Say, say};
@@ -93,9 +98,23 @@ impl Service {
         self.stage
             .when_reopen_fails(Arc::new(move |why: &crate::stage::OnError| {
                 if let Some(service) = weak.upgrade() {
-                    service.settle(&Err(why.clone()));
+                    service.settle::<()>(&Err(why.clone()));
                 }
             }));
+        // 照在不在播交了场景：自己开的重试从头算；下播关了场景：清空字幕（施工 LV-64）。
+        let weak = Arc::downgrade(self);
+        self.stage.when_aired(Arc::new(move |on: bool| {
+            let Some(service) = weak.upgrade() else {
+                return;
+            };
+            if on {
+                service.settle(&Ok(()));
+            } else if !service.board.clear() {
+                service
+                    .log
+                    .note_now("stage", json!({"dropped": "queue full"}));
+            }
+        }));
         let service = Arc::clone(self);
         ext.method_with(
             Method::new("on").timeout_ms(120_000),
@@ -156,26 +175,6 @@ impl Service {
         });
     }
 
-    fn on(&self, core: &Core, params: &Value) -> Result<Value, MethodError> {
-        let language = core.language();
-        let room = match &params["room"] {
-            Value::Number(number) => number.as_u64().filter(|room| *room > 0),
-            Value::String(text) => settings::room(text),
-            Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => None,
-        };
-        if room.is_none() && !params["room"].is_null() {
-            return Err(MethodError::new(
-                "bad_params",
-                say(&language, Say::NoRoom, &[]),
-            ));
-        }
-        match self.on_now(core, room) {
-            Ok(venue) => Ok(json!({"room": venue.room, "session": venue.session,
-                "text": [say(&language, Say::On, &[&venue.room.to_string(), &venue.session])]})),
-            Err(error) => Err(refusal(&language, &error)),
-        }
-    }
-
     /// 要带的凭据：存着的；还不知道昵称的先查一次登录态（失效的不带，`status` 里写明）。假直播间不查、不带。
     fn credentials(&self) -> Option<live_bili::Credentials> {
         if self.offline {
@@ -232,6 +231,9 @@ impl Service {
                 Say::On,
                 &[&now.venue.room.to_string(), &now.venue.session],
             ));
+            // 在不在播（施工 LV-64）。
+            out["air"] = now.air.code().into();
+            text.push(tell(air_say(now.air), &[&now.watch.off_air.to_string()]));
             let (link, said) = match &now.watch.link {
                 Link::Connecting => ("connecting", tell(Say::LinkConnecting, &[])),
                 Link::Connected => ("connected", tell(Say::LinkConnected, &[])),
@@ -368,6 +370,17 @@ impl Service {
     }
 }
 
+/// `status` 里在不在播的那一句。
+fn air_say(view: View) -> Say {
+    match view {
+        View::Forced => Say::AirForced,
+        View::Checking => Say::AirChecking,
+        View::Live => Say::AirLive,
+        View::Unknown => Say::AirUnknown,
+        View::Waiting => Say::AirWaiting,
+    }
+}
+
 fn login_text(language: &str, answer: &Answer) -> Vec<String> {
     let user = answer.user.as_deref().unwrap_or("?");
     match answer.status {
@@ -451,5 +464,6 @@ fn login_tool() -> Tool {
 }
 
 mod keep;
+mod on;
 #[cfg(test)]
 mod tests;

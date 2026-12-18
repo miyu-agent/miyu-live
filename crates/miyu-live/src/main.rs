@@ -6,6 +6,7 @@
 //! 字打印出来。
 
 mod accounts;
+mod air;
 mod auto;
 mod bench;
 mod clock;
@@ -35,6 +36,8 @@ mod subtitles;
 mod testdir;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod tests;
 mod title;
 mod traffic;
 mod turns;
@@ -57,7 +60,10 @@ use crate::login::Passport;
 use crate::source::{BiliOpener, Opener};
 
 const USAGE: &str = "With a room number in the settings, the package connects to that room by itself while it runs.
-usage: miyu live on [ROOM]   connect now (to ROOM, or to the room in the settings) and resume after off
+usage: miyu live on [ROOM]   connect now (to ROOM, or to the room in the settings) and resume after off;
+                             the AI joins in once the room is live
+       miyu live on [ROOM] --now
+                             same, and the AI joins in now whether or not the room is live, until off
        miyu live off         stop, and stay stopped until miyu live on
        miyu live status      the room, the connection, the login, the subtitle files
        miyu live login       log in by scanning a QR code
@@ -76,8 +82,13 @@ fn main() -> ExitCode {
             serve();
             return ExitCode::SUCCESS;
         }
-        ["on"] => ("on", json!({})),
-        ["on", room] => ("on", json!({"room": room})),
+        ["on", rest @ ..] => {
+            let Some(params) = on_params(rest) else {
+                eprintln!("{USAGE}");
+                return ExitCode::FAILURE;
+            };
+            ("on", params)
+        }
         ["off"] => ("off", json!({})),
         ["status"] | [] => ("status", json!({})),
         ["login"] => return login(),
@@ -97,6 +108,24 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// `miyu live on` 后面的词：最多一个房间号、最多一个 `--now`，先后不论（施工 LV-64 复核）。别的写法是 `None`。
+fn on_params(words: &[&str]) -> Option<Value> {
+    let mut params = json!({});
+    for word in words {
+        if *word == "--now" {
+            if params.get("now").is_some() {
+                return None;
+            }
+            params["now"] = true.into();
+        } else if word.starts_with('-') || params.get("room").is_some() {
+            return None;
+        } else {
+            params["room"] = (*word).into();
+        }
+    }
+    Some(params)
 }
 
 fn serve() {

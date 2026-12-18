@@ -35,7 +35,7 @@ You need the following before you use the live package:
 
 3. Check that it is connected
 
-   Run `miyu live status`. If the first line is `Live is on: room …, session …` and the status shows `Connection: connected`, the room is connected.
+   Run `miyu live status`. If the first line is `Live is on: room …, session …` and the status shows `Connection: connected`, the room is connected. The second line tells whether the room is live now; see the next section.
 
 4. Optional: log in by scanning a QR code
 
@@ -49,15 +49,27 @@ You need the following before you use the live package:
 
    Without logging in, the live package still connects to the room, but the platform masks the viewers' nicknames, and `miyu live status` shows `Not logged in: viewers' names are hidden`. The AI then sees incomplete names and cannot say the name of a viewer when it thanks them for a paid message or gift.
 
+## When the stream starts and ends
+
+Once the live package is connected to the room, the AI takes part only while the room is live:
+
+- While the room is not live, the live package only stays connected to the room. The AI does not talk in the stream, and chat messages and gifts are not handed to the AI. The voice assistant works as usual, and your usual voice conversation is not affected. `miyu live status` shows `Room: not live, waiting for the stream to start`.
+- When the stream starts, the live package hands the live session to the voice assistant's conversation engine by itself, and the AI starts talking in the stream.
+- When the stream ends and does not start again within 10 seconds, the live package stops by itself: the AI no longer talks in the stream, the subtitles are cleared, and your usual voice conversation comes back. The live package stays connected to the room and starts again by itself the next time the stream starts.
+- Each time the live package connects to the room, it reads whether the room is live now. When this cannot be read, the room is treated as live.
+- `miyu live on` works the same way: it connects to the room at once and then follows whether the room is live; when the room is not live, the command tells you that it starts by itself when the stream starts.
+- To let the AI start without waiting for the stream, for example to try it out before going live, run `miyu live on --now`. After that, the AI takes part whether or not the room is live, until you run `miyu live off`, change the room number in the settings, or the live package restarts.
+
 ## Commands
 
 The live package adds the `miyu live` command:
 
 | Command | What it does |
 |---|---|
-| `miyu live on [room number]` | Connects now: to the given room, or to the room in the settings when none is given. It also resumes after `off`. |
+| `miyu live on [room number]` | Connects now: to the given room, or to the room in the settings when none is given. After that, as with connecting by itself, the AI takes part only while the room is live. It also resumes after `off`. |
+| `miyu live on [room number] --now` | The same, and lets the AI start without waiting for the stream: the AI takes part whether or not the room is live, until `miyu live off`, a change of the room number in the settings, or a restart of the live package. `--now` can come before or after the room number. |
 | `miyu live off` | Disconnects and stays stopped until you run `miyu live on`, change the room number in the settings, or the live package restarts. The room number in the settings and the session are kept. |
-| `miyu live status` | Shows the room, the connection, the login, the sandbox, how chat is answered, how many chat messages and gifts were handled, and the paths of the subtitle files and the subtitle page. |
+| `miyu live status` | Shows the room, whether the room is live now, the connection, the login, the sandbox, how chat is answered, how many chat messages and gifts were handled, and the paths of the subtitle files and the subtitle page. |
 | `miyu live login` | Logs in to the live platform by scanning a QR code. |
 | `miyu live logout` | Logs out and deletes the stored login. |
 

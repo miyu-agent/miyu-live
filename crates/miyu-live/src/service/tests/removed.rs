@@ -40,7 +40,7 @@ fn on_hands_over_no_turn_limit_whatever_the_old_key_says() {
             false,
         );
         assert_gone(&method(&rig.core, "status", json!({})));
-        let on = method(&rig.core, "on", json!({}));
+        let on = method(&rig.core, "on", json!({"now": true}));
         assert_eq!(on["room"], 90001, "{value}: {on}");
         let scene = rig
             .core
@@ -63,7 +63,7 @@ fn on_hands_over_no_turn_limit_whatever_the_old_key_says() {
 #[test]
 fn a_capped_event_is_handled_like_any_unknown_event() {
     let rig = rig("svc-capped-unknown", json!({"live.room": "90001"}), false);
-    let on = method(&rig.core, "on", json!({}));
+    let on = method(&rig.core, "on", json!({"now": true}));
     assert_eq!(on["room"], 90001, "{on}");
     let before = method(&rig.core, "status", json!({}))["traffic"].clone();
     let capped = json!({"kind": "capped", "round": 4, "spoken_ms": 16_500, "dropped": 2, "at": 7});

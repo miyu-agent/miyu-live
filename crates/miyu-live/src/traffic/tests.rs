@@ -39,7 +39,10 @@ fn each_kind_of_event_is_counted() {
             kind: CountKind::Watched,
             value: 9,
         },
-        Event::Connection(Connection::Connected { room_id: 1 }),
+        Event::Connection(Connection::Connected {
+            room_id: 1,
+            live: None,
+        }),
     ] {
         incoming.count(&event);
     }
@@ -90,6 +93,7 @@ fn the_record_and_the_status_lines_read_the_sieve_stats() {
             late: 3,
             busy: 7,
         },
+        off_air: 13,
         ..Watch::default()
     };
     assert_eq!(
@@ -105,6 +109,7 @@ fn the_record_and_the_status_lines_read_the_sieve_stats() {
             "accepted": 2,
             "late": 3,
             "busy": 7,
+            "off_air": 13,
         })
     );
     assert_eq!(

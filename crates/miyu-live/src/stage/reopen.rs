@@ -6,6 +6,8 @@
 //! 插件；弹幕的连接不断。拿的是和自动开、`off`、换房间同一把先后的锁：拿到锁以后排队已经关了（`off`、换房间在前面
 //! 做完了）的什么都不做；重开的时候来的 `off` 等它开完再关。重开不成的：关掉（同 `off`），交给钩子（服务照自己开的
 //! 那一套排重试），不原地打转。
+//!
+//! 场景没交（直播间没在播，施工 LV-64）的时候会话被删了：只造会话、记说明、起标题，不交场景（开播以后照在不在播交）。
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -13,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use miyu_ext::Core;
 use serde_json::json;
 
-use super::{Failed, OnError, Running, close, entitle, lock, stop};
+use super::{Aired, Failed, OnError, Running, close, entitle, lock, stop};
 use crate::desk::Inbox;
 use crate::eventlog::EventLog;
 use crate::scene::{self, Venue};
@@ -27,6 +29,8 @@ pub struct Reopen {
     pub(super) failed: Arc<Mutex<Option<Failed>>>,
     pub(super) log: Arc<EventLog>,
     pub(super) standing: Arc<Standing>,
+    /// 照在不在播交了、关了场景以后叫的钩子（施工 LV-64，`air.rs`）。
+    pub(super) aired: Arc<Mutex<Option<Aired>>>,
 }
 
 /// [`Reopen::run`] 的结果。
@@ -46,13 +50,13 @@ impl Reopen {
         if inbox.is_closed() {
             return Reopened::Stopped;
         }
-        let room = match lock(&self.running).as_ref() {
-            Some(now) if now.venue.session == old => now.venue.room,
+        let (room, hand) = match lock(&self.running).as_ref() {
+            Some(now) if now.venue.session == old => (now.venue.room, lock(&now.air).is_handed()),
             Some(now) => return Reopened::New(now.venue.clone()),
             None => return Reopened::Stopped,
         };
         let settings = Settings::from_config(&core.config());
-        match self.open(core, room, &settings) {
+        match self.open(core, room, &settings, hand) {
             Ok(venue) => {
                 if let Some(now) = lock(&self.running).as_mut() {
                     now.venue = venue.clone();
@@ -79,12 +83,22 @@ impl Reopen {
         }
     }
 
-    /// 照 `on` 的第 1 到 3 步开一个新的会话：造会话、记说明、起标题（被拒的记日志照开）、交场景、报插件。
-    fn open(&self, core: &Core, room: u64, settings: &Settings) -> Result<Venue, OnError> {
+    /// 照 `on` 的第 1 到 3 步开一个新的会话：造会话、记说明、起标题（被拒的记日志照开）、交场景、报插件（`hand` 是假的
+    /// 不交，施工 LV-64）。
+    fn open(
+        &self,
+        core: &Core,
+        room: u64,
+        settings: &Settings,
+        hand: bool,
+    ) -> Result<Venue, OnError> {
         let state = self.log.path().and_then(Path::parent);
         let (venue, created) =
             scene::open(core, room, settings, state, &self.standing).map_err(OnError::Refused)?;
         entitle(core, &self.log, &venue, created, state);
+        if !hand {
+            return Ok(venue);
+        }
         match scene::hand_over(core, &venue, &settings.banned) {
             Ok(_) => Ok(venue),
             Err((why, handed)) => {

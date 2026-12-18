@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use live_bili::Credentials;
 use live_bili::login::{LoginError, PollStatus, QrLogin};
-use live_event::Event;
+use live_event::{Connection, Event};
 use miyu_ext::{Core, Extension, FakeCore};
 use serde_json::{Map, Value, json};
 
@@ -97,6 +97,22 @@ pub struct FakeRoom {
     feeds: Arc<Mutex<Vec<Sender<Event>>>>,
     /// 下一次连失败。
     pub fail: Arc<Mutex<Option<String>>>,
+    /// 每次连上先交什么（施工 LV-64）。
+    pub says: Arc<Mutex<Says>>,
+}
+
+/// 假直播间每次连上先交什么（施工 LV-64）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Says {
+    /// 什么都不先交。
+    #[default]
+    Nothing,
+    /// 「连上了」，房间信息说在播。
+    Live,
+    /// 「连上了」，房间信息说没在播。
+    NotLive,
+    /// 「连上了」，读不到在不在播。
+    Unknown,
 }
 
 impl FakeRoom {
@@ -130,6 +146,19 @@ impl Opener for FakeRoom {
             .unwrap()
             .push((room, credentials.is_some()));
         let (sender, received) = channel();
+        let says = *self.says.lock().unwrap();
+        let live = match says {
+            Says::Live => Some(true),
+            Says::NotLive => Some(false),
+            Says::Nothing | Says::Unknown => None,
+        };
+        if says != Says::Nothing {
+            let connected = Connection::Connected {
+                room_id: room,
+                live,
+            };
+            let _ = sender.send(Event::Connection(connected));
+        }
         self.feeds.lock().unwrap().push(sender);
         Ok(Box::new(FakeSource(received)))
     }

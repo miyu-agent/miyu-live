@@ -278,7 +278,7 @@ impl Worker {
             streamer: room.streamer,
             room_id: room.id,
         };
-        let result = self.drive(sock.as_mut(), &auth.to_string(), &ctx, backoff);
+        let result = self.drive(sock.as_mut(), &auth.to_string(), &ctx, room.live, backoff);
         sock.close();
         result
     }
@@ -288,6 +288,7 @@ impl Worker {
         sock: &mut dyn Socket,
         auth: &str,
         ctx: &Context,
+        live: Option<bool>,
         backoff: &mut Duration,
     ) -> Result<(), Disconnect> {
         let clock = self.parts.clock.clone();
@@ -331,6 +332,7 @@ impl Worker {
                             lock(&self.stats).connects += 1;
                             self.queue.push(Event::Connection(Connection::Connected {
                                 room_id: ctx.room_id,
+                                live,
                             }));
                         }
                     }

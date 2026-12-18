@@ -114,10 +114,50 @@ fn auth_packet_and_handshake_headers() {
     let ev = events(&r.worker.queue);
     assert_eq!(
         ev[0],
-        Event::Connection(Connection::Connected { room_id: 9050 })
+        Event::Connection(Connection::Connected {
+            room_id: 9050,
+            live: None
+        })
     );
     assert_eq!(ev[1], Event::LiveStart);
     assert!(r.worker.queue.is_closed());
+}
+
+/// 连上时交出房间信息里的在不在播（施工 LV-64）：每次重连重新读，第一次没在播、第二次在播。
+#[test]
+fn each_connection_tells_whether_the_room_is_live() {
+    let http = Arc::new(FakeHttp::default());
+    for status in [0, 1] {
+        http.on_json(
+            "/room/v1/Room/get_info",
+            &json!({"code":0,"data":{"room_id":9050,"uid":42,"live_status":status}}),
+        );
+    }
+    let others = http_ok();
+    for path in [
+        "/x/frontend/finger/spi",
+        "/x/web-interface/nav",
+        "/xlive/web-room/v1/index/getDanmuInfo",
+    ] {
+        let reply = others
+            .get(&format!("https://x.example{path}"), &[])
+            .unwrap();
+        http.on(path, Ok(reply));
+    }
+    let scripts = vec![
+        Ok(vec![auth_reply(0), Step::Closed]),
+        Ok(vec![auth_reply(0)]),
+    ];
+    let mut r = rig(scripts, http);
+    r.worker.run();
+    let live: Vec<Option<bool>> = connections(&r.worker.queue)
+        .into_iter()
+        .filter_map(|c| match c {
+            Connection::Connected { live, .. } => Some(live),
+            Connection::Disconnected { .. } => None,
+        })
+        .collect();
+    assert_eq!(live, [Some(false), Some(true)]);
 }
 
 #[test]

@@ -6,6 +6,10 @@
 //!
 //! 每分钟处理的弹幕（筛子的预算）开着时改了（施工 LV-41 乙）：`Stage` 把新的数放进共用的 [`Pump::budget`]，这一头每转
 //! 一圈（最多 200 毫秒）看一次，和筛子现在的不一样就换上（`Sieve::set_plain_budget`），`status` 看 [`Watch::budget`]。
+//!
+//! 在不在播（施工 LV-64，[`crate::air`]）：连上时房间信息里的在不在播、开播、下播交给共用的 [`Air`]，再排一件
+//! [`Signal::Air`] 叫醒记行的那一头（交场景、关场景是它做）。此刻不该交着的时候，弹幕、礼物、醒目留言、上舰不进
+//! 筛子，筛子已经放出来的行也不排进去，都记进 [`Watch::off_air`]；进场、关注、分享、人数这些照旧只进筛子记数。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -16,8 +20,9 @@ use live_event::{Connection, Disconnect, Event};
 use live_sieve::{Input, Output, Reason, Sieve};
 use serde_json::json;
 
+use crate::air::{Air, Heard};
 use crate::clock::Clock;
-use crate::desk::Inbox;
+use crate::desk::{Inbox, Signal};
 use crate::eventlog::EventLog;
 use crate::lines;
 use crate::source::{Opener, Source};
@@ -66,6 +71,9 @@ pub struct Watch {
     pub budget: u64,
     /// 选的判断用的模型用不了（施工 LV-49 乙；记行的那一头写）：模型和核心回的码。
     pub judge_model_gone: Option<(String, String)>,
+    /// 没在播（不该把直播会话交给引擎）的时候来的弹幕、礼物、醒目留言、上舰，和筛子放出来、没排进去（记行的那一头
+    /// 没记进会话）的行（施工 LV-64；两头都写）。
+    pub off_air: u64,
 }
 
 fn reason(reason: Reason) -> &'static str {
@@ -93,6 +101,8 @@ pub struct Pump {
     report_at: u64,
     /// 要的每分钟处理的弹幕（`Stage` 写，这一头照它换筛子的预算）。
     budget: Arc<AtomicU64>,
+    /// 在不在播（和 `Stage`、记行的那一头共用）。
+    air: Arc<Mutex<Air>>,
 }
 
 impl Pump {
@@ -124,7 +134,32 @@ impl Pump {
             watch,
             report_at,
             budget: Arc::new(AtomicU64::new(per_minute)),
+            air: Arc::new(Mutex::new(Air::forced())),
         }
+    }
+
+    /// 在不在播照 `air`（`Stage` 造的，和记行的那一头共用）；没给的当成人手动开的（一直交着）。
+    #[must_use]
+    pub fn air(mut self, air: Arc<Mutex<Air>>) -> Pump {
+        self.air = air;
+        self
+    }
+
+    /// 此刻 `now` 该不该把直播会话交给引擎（弹幕、礼物照它进不进筛子）。
+    fn on_air(&self, now: u64) -> bool {
+        self.air
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .wanted(now)
+    }
+
+    /// 平台说了在不在播：记进共用的 [`Air`]，叫醒记行的那一头。
+    fn heard(&self, now: u64, heard: Heard) {
+        self.air
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .heard(now, heard);
+        self.inbox.signal(Signal::Air);
     }
 
     /// 照 `wanted` 换筛子的预算（`Stage` 往里写新的数）。
@@ -179,11 +214,20 @@ impl Pump {
         }
     }
 
-    /// 来了一个事件。
+    /// 来了一个事件。没在播的时候，弹幕、礼物、醒目留言、上舰只记数（[`Watch::off_air`]），不进筛子。
     pub fn event(&mut self, now: u64, event: Event) {
         self.watch().incoming.count(&event);
-        if let Event::Connection(connection) = &event {
-            self.connection(connection);
+        match &event {
+            Event::Connection(connection) => self.connection(now, connection),
+            Event::LiveStart => self.heard(now, Heard::Live),
+            Event::LiveEnd => self.heard(now, Heard::Off),
+            Event::Chat(_) | Event::Gift(_) | Event::SuperChat(_) | Event::Membership(_)
+                if !self.on_air(now) =>
+            {
+                self.watch().off_air += 1;
+                return;
+            }
+            _ => {}
         }
         let out = self.sieve.handle(now, Input::Event(event));
         self.deliver(out);
@@ -206,9 +250,11 @@ impl Pump {
 
     fn deliver(&mut self, out: Vec<Output>) {
         let at = self.clock.unix_ms();
+        let on_air = self.on_air(self.clock.now_ms());
         for output in out {
             match lines::entry(&output) {
-                Some(entry) => self.inbox.push(entry),
+                Some(entry) if on_air => self.inbox.push(entry),
+                Some(_) => self.watch().off_air += 1,
                 None => self
                     .log
                     .note(at, "live", json!({"output": format!("{output:?}")})),
@@ -224,16 +270,17 @@ impl Pump {
         self.watch().sieve = self.sieve.stats();
     }
 
-    fn connection(&mut self, connection: &Connection) {
+    fn connection(&mut self, now: u64, connection: &Connection) {
         let at = self.clock.unix_ms();
         match connection {
-            Connection::Connected { room_id } => {
+            Connection::Connected { room_id, live } => {
                 self.log.note(
                     at,
                     "connection",
-                    json!({"state": "connected", "room_id": room_id}),
+                    json!({"state": "connected", "room_id": room_id, "live": live}),
                 );
                 self.watch().link = Link::Connected;
+                self.heard(now, Heard::from_room(*live));
             }
             Connection::Disconnected {
                 reason,

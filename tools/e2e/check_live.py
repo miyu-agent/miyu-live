@@ -107,12 +107,13 @@ expect("直播的会话没有起标题的请求", not live_titles,
 status = open(d + "/status-before-off.txt", encoding="utf-8").read()
 print("off 以前的 status：")
 print(status)
-want_in = "连接交来：弹幕 4、礼物 1、醒目留言 0、上舰 0、进场 0、关注 0、分享 0、别的 2"
+want_in = "连接交来：弹幕 5、礼物 1、醒目留言 0、上舰 0、进场 0、关注 0、分享 0、别的 3"
 lines_out = sum(1 for u in users if u[2] and u[2].startswith("live:u") or (u[2] == "live:owner" and u[4] == "欢迎大家来玩"))
 want_out = "给 AI 看的行：付费 1、点名 0、普通 4；摘要：刷屏 0、小礼物 0"
 want_drop = "筛子丢掉：禁词 0、表情 0、空的 0、刷屏合并 0、候选池满 0、等太久 0"
 expect("status 的流量和假直播间对得上", all(w in status for w in (want_in, want_out, want_drop)),
-       f"假直播间到 off 以前：弹幕 4（3 位观众、1 条主播）、礼物 1、别的 2（人数一条、连上一条）；会话里直播包记的行 {lines_out}")
+       f"假直播间到 off 以前：弹幕 5（开播以前 1 条、开播以后 3 位观众、1 条主播）、礼物 1、别的 3（人数一条、连上一条、开播一条）；"
+       f"开播以前的那一条不进筛子，给 AI 看的行照旧；会话里直播包记的行 {lines_out}")
 sandbox_line = [l for l in status.splitlines() if l.startswith("沙盒：")]
 expect("status 写了沙盒开着", bool(sandbox_line) and sandbox_line[0].startswith("沙盒：开着"), str(sandbox_line))
 
@@ -147,6 +148,22 @@ before_on = open(d + "/status-before-on.txt", encoding="utf-8").read()
 print("on 以前的 status：")
 print(before_on)
 expect("还没开播、没有凭据时 status 说没有登录", "直播：关着" in before_on and "没有登录，看不到观众的名字" in before_on, "")
+
+# 施工 LV-64：连上时假直播间说没在播，miyu live on（不带 --now）的回话说没在播、开播以后自动开始，status 说等开播；开播以前的那一条弹幕不在会话里；10 秒开播以后交了场景（events.jsonl
+# 里一条 air，on 是 true、air 是 live）；off 以前的 status 说在播、没在播时没交给 AI 的 1 条。
+on_reply = open(d + "/on.txt", encoding="utf-8").read()
+expect("没在播时 miyu live on 的回话说没在播、可以用 --now", "直播间现在没在播：只连着，开播以后自动开始。" in on_reply and "--now" in on_reply,
+       on_reply.strip()[:300])
+waiting = open(d + "/status-waiting.txt", encoding="utf-8").read()
+air_line = [l for l in waiting.splitlines() if l.startswith("直播间：")]
+expect("连上时没在播，status 说等开播", bool(air_line) and air_line[0].startswith("直播间：没在播，等开播"), str(air_line))
+expect("开播以前的弹幕不在会话里", not any(u[4] == "开播以前的弹幕" for u in users), "")
+airs = [json.loads(l) for l in open(log_path, encoding="utf-8") if '"kind":"air"' in l]
+expect("events.jsonl 里开播交了场景（一条 air，在播）", [(a.get("on"), a.get("air")) for a in airs] == [(True, "live")],
+       json.dumps(airs, ensure_ascii=False)[:300])
+before_off_air = [l for l in status.splitlines() if l.startswith("直播间：")]
+expect("off 以前的 status 说在播、没在播时没交给 AI 的 1 条",
+       before_off_air == ["直播间：在播，AI 在直播里说话（没在播时没交给 AI 的弹幕和礼物 1 条）"], str(before_off_air))
 
 # 施工 LV-35 戊：开播以后 `miyu live status` 里有「接弹幕：」那一句，是默认的由模型判断（脚本没有设 live.reply.judge）。
 on_status = open(d + "/status-on.txt", encoding="utf-8").read()

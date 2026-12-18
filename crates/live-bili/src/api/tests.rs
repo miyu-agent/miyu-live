@@ -54,7 +54,8 @@ fn buvid_is_fetched_once_and_sent_as_cookie() {
         s.room(5050).unwrap(),
         Room {
             id: 9050,
-            streamer: 42
+            streamer: 42,
+            live: None
         }
     );
     let calls = http.calls.lock().unwrap();
@@ -83,6 +84,26 @@ fn missing_fields_are_errors_not_defaults() {
     let mut s = session(&http);
     assert!(matches!(s.ensure_buvid(), Err(ApiError::Format(_))));
     assert!(matches!(s.room(1), Err(ApiError::Format(_))));
+}
+
+/// 在不在播（施工 LV-64）：`live_status` 1 是在播，0、2 是没在播，别的值、不是数、没有这一格的读不到。
+#[test]
+fn live_status_says_whether_the_room_is_live() {
+    for (status, want) in [
+        (json!(1), Some(true)),
+        (json!(0), Some(false)),
+        (json!(2), Some(false)),
+        (json!(3), None),
+        (json!("1"), None),
+        (json!(null), None),
+    ] {
+        let http = Arc::new(FakeHttp::default());
+        http.on_json(
+            "/room/v1/Room/get_info",
+            &json!({"code":0,"data":{"room_id":9050,"uid":42,"live_status":status}}),
+        );
+        assert_eq!(session(&http).room(5050).unwrap().live, want, "{status}");
+    }
 }
 
 #[test]

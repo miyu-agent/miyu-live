@@ -11,11 +11,12 @@
 # TALK_VAD（silero_vad.onnx）、TALK_SPK（wespeaker_zh_cnceleb_resnet34.onnx）、TALK_KWS（解开的
 # sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01 目录：唤醒词的模型，语音助手起来要它）。可选：MIYU_BIN（默认 PATH 里的 miyu）、
 # PROFILE（debug）、VOICE_BIN（语音那三个程序在哪个目录，默认 $VOICE_WT/target/$PROFILE）、CHAT_PORT、TTS_PORT。
-# 时间线（直播间的事件从包连上直播间起算：填上直播间号的那一下包就自己连，施工 LV-40；紧接着的 miyu live on 碰到已经
-# 开着的同一个直播间什么都不做）：20、22、24 秒三条弹幕，30 秒 5 元的礼物（合并窗口 5 秒，35 秒出），40 秒主播
+# 时间线（直播间的事件从包连上直播间起算：填上直播间号的那一下包就自己连，施工 LV-40）：连上时房间信息说没在播（施工
+# LV-64：只连着，不交场景；紧接着的 miyu live on 碰到已经开着的同一个直播间不重连，回话里说现在没在播），5 秒一条开播以前
+# 的弹幕（不该进会话），10 秒开播（这时才交场景；不用 miyu live on --now，那是人手动开、不看在不在播）；20、22、24 秒三条弹幕，30 秒 5 元的礼物（合并窗口 5 秒，35 秒出），40 秒主播
 # 自己的弹幕；麦克风在语音助手起来以后 75 秒是主播的一句话（65 秒打开「对它说」）；110 秒 miyu live off；150 秒再来一条弹幕
 # （不该进会话）；165 秒收尾。切场景时引擎用的是「让它停」，之后 30 秒不因为普通弹幕开始一轮（LV-9 第六节），所以普通弹幕
-# 那一轮最早在 on 以后 30 秒。
+# 那一轮最早在开播（连上以后 10 秒）以后 30 秒。
 set -u
 S=${MIYU_LIVE_E2E:?set MIYU_LIVE_E2E to an absolute scratch folder}
 : "${MIYU_HOME:?set MIYU_HOME to an empty data root}"
@@ -93,9 +94,15 @@ T0=$(date +%s.%N)
 # 施工 LV-58 庚：并进语音助手的引擎（语音仓库 LV-55）只把标了主人的人认成主人（live:owner），登记时写 --owner。
 say "enroll: $($M listen enroll 样本主播 --owner --wav $D/enroll.wav 2>&1)"
 ON=$(date +%s.%N)
-# 施工 LV-40：填上直播间号，包自己连上；之后的 miyu live on 等它连完、交回同一个直播间和会话（不开第二次）。
+# 施工 LV-40：填上直播间号，包自己连上。施工 LV-64：连上时没在播，status 说等开播；之后的 miyu live on 等它连完、读到
+# 在不在播，交回同一个直播间和会话，回话里说没在播（存成 on.txt）；10 秒开播以后 status 说在播。
 c live.room 90001
-say "live on: $($M live on 2>&1)"
+$M live on > $D/on.txt 2>&1; say "live on: $(cat $D/on.txt)"
+waitfor() { for _ in $(seq 150); do $M live status 2>/dev/null | grep -q "^$1" && return 0; sleep 0.2; done; say "no \"$1\" in live status"; }
+waitfor "直播间：没在播"
+$M live status > $D/status-waiting.txt 2>&1
+waitfor "直播间：在播"
+say "live: $(grep '^直播间：' $D/status-waiting.txt) -> on air"
 echo "$ON" > $D/on_at
 # 施工 LV-35：live.reply.judge 不设，check_live.py 核对这一份里「接弹幕：」是默认的由模型判断。
 $M live status > $D/status-on.txt 2>&1; cat $D/status-on.txt

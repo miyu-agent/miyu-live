@@ -5,6 +5,9 @@
 //! 起自己开的线程用的是 `register` 交给 `Extension::ready` 的同一个函数（`keep_on`），只是等测试把假核心的回答都
 //! 排好以后才起。线程每秒问一次用的是真的时间，重试的时刻看手拨的钟：钟不动它就什么都不做；测试拨了钟以后自己直接
 //! 问一次（`tick`），不等那一秒。
+//!
+//! 施工 LV-64 以后自己连的只连着，平台说在播才由记行的那一头交场景：假直播间每次连上都说在播（`FakeRoom::says`），
+//! 交场景、交不成以后排的重试都是在别的线程上发生的，测试等到看得见再核对（核对的东西没变）；每次重试都重新连了直播间。
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -19,7 +22,7 @@ use crate::clock::ManualClock;
 use crate::scene::{Refused, TooMuch};
 use crate::stage::OnError;
 use crate::testdir::TempDir;
-use crate::testing::{FakePassport, FakeRoom, FakeVault, calls, fake_credentials};
+use crate::testing::{FakePassport, FakeRoom, FakeVault, Says, calls, fake_credentials};
 
 const PAUSED: &str = "直播：停着（用 miyu live off 停的，miyu live on 恢复）";
 const NO_ROOM: &str = "直播：关着（没有设置直播间号，在设置里填上就会自动连上）";
@@ -40,6 +43,7 @@ struct Rig {
 fn rig(name: &str, config: &Value, offline: bool) -> Rig {
     let dir = TempDir::new(name);
     let room = FakeRoom::default();
+    *room.says.lock().unwrap() = Says::Live;
     let passport = Arc::new(FakePassport::default());
     *passport.valid.lock().unwrap() = Some(42);
     let vault = Arc::new(FakeVault::default());
@@ -161,6 +165,15 @@ fn wait_for(label: &str, what: impl Fn() -> bool) {
     }
 }
 
+/// 等这一次交场景不成、关掉、排好了下一次（施工 LV-64：在记行的那一头的线程上发生）。排好以前 `status` 可能已经是
+/// 关着的、还是上一次排的（到了时刻，还有 0 毫秒）。
+fn failed_again(rig: &Rig) {
+    wait_for("the try failed and the next one is set", || {
+        let status = rig.status();
+        status["on"] == false && status["retry_in_ms"].as_u64().is_some_and(|ms| ms > 0)
+    });
+}
+
 fn first_line(status: &Value) -> String {
     status["text"][0].as_str().unwrap_or_default().to_string()
 }
@@ -195,6 +208,7 @@ fn with_a_room_it_opens_once_ready_without_on() {
         );
         rig.start();
         wait_for("opened", || rig.room.opened.lock().unwrap().len() == 1);
+        wait_for("handed over", || !rig.scenes().is_empty());
         assert_eq!(rig.venues(), ["live:90001"]);
         assert_eq!(rig.scenes(), [(true, "live:90001".to_string())]);
         assert_eq!(*rig.room.opened.lock().unwrap(), [(90001, !offline)]);
@@ -226,16 +240,19 @@ fn it_retries_until_the_engine_is_ready() {
     rig.advance(2_999);
     assert_eq!(rig.venues().len(), 1, "not yet");
     rig.advance(1);
+    failed_again(&rig);
     let status = rig.status();
     assert_eq!(status["retry_in_ms"], 6000, "{status}");
     assert!(first_line(&status).ends_with("，6 秒后再试"), "{status}");
     assert_eq!(rig.venues().len(), 2);
     rig.advance(6_000);
+    wait_for("handed over", || rig.scenes().iter().any(|(on, _)| *on));
     let status = rig.status();
     assert_eq!(status["on"], true, "{status}");
     assert_eq!(status["auto"], "on");
     assert_eq!(rig.venues().len(), 3);
-    assert_eq!(*rig.room.opened.lock().unwrap(), [(90001, true)]);
+    // 施工 LV-64：引擎没就绪是连上直播间、平台说在播以后交场景时才知道的，每一次都连了直播间。
+    assert_eq!(*rig.room.opened.lock().unwrap(), [(90001, true); 3]);
     rig.advance(60_000);
     assert_eq!(rig.venues().len(), 3, "nothing more once on");
 }
@@ -246,7 +263,9 @@ fn a_pushed_room_switches_and_a_cleared_room_closes() {
     let rig = rig("svc-auto-push", &json!({"live.room": "90001"}), false);
     rig.start();
     wait_for("opened", || rig.status()["on"] == true);
+    wait_for("handed over", || rig.scenes().len() == 1);
     rig.push(&json!({"live.room": "90002"}));
+    wait_for("handed over again", || rig.scenes().len() == 3);
     let status = rig.status();
     assert_eq!(
         (status["on"].clone(), status["room"].clone()),
@@ -346,6 +365,8 @@ fn without_a_room_nothing_is_called() {
 #[test]
 fn off_during_a_halfway_auto_open_ends_off_and_paused() {
     let rig = rig("svc-auto-race", &json!({"live.room": "90001"}), false);
+    // 施工 LV-64：这里看的是 `off` 和卡在半路的「连上」撞在一起，假直播间不说在不在播，场景不交，`off` 只断开。
+    *rig.room.says.lock().unwrap() = Says::Nothing;
     let entered = Arc::new(AtomicBool::new(false));
     let (release, held) = channel::<()>();
     let held: Mutex<Option<Receiver<()>>> = Mutex::new(Some(held));
@@ -369,13 +390,8 @@ fn off_during_a_halfway_auto_open_ends_off_and_paused() {
         off.join().unwrap()
     });
     assert_eq!(off["off"], true, "{off}");
-    assert_eq!(
-        rig.scenes(),
-        [
-            (true, "live:90001".to_string()),
-            (false, "live:90001".to_string())
-        ]
-    );
+    assert!(rig.scenes().is_empty(), "{:?}", rig.scenes());
+    assert!(rig.service.stage.snapshot().is_none());
     for _ in 0..5 {
         rig.advance(60_000);
     }
@@ -400,12 +416,15 @@ fn the_same_reason_is_not_logged_every_time() {
         let wait = rig.status()["retry_in_ms"].as_u64().unwrap();
         elapsed += wait;
         rig.advance(wait);
+        failed_again(&rig);
     }
     let tries = rig.venues().len();
     assert_eq!(
         tries, 14,
         "0, 3, 9, 21, 45 s and then every 30 s up to 315 s"
     );
+    // 记日志在排好下一次以后（`settle`），等它写完再看。
+    wait_for("the second log", || rig.auto_logs().len() >= 2);
     let logs = rig.auto_logs();
     assert_eq!(logs.len(), 2, "{logs:?}");
     assert_eq!(

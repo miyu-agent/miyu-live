@@ -12,6 +12,9 @@
 //!
 //! 写文件以前照宽度断行（施工 LV-44 戊，[`crate::wrap`]）：宽度是设置 `subtitle.width`（每行最多多少个汉字，0 是不断），
 //! 服务收到推送、收到事件时交给 [`Board::set_width`]，写的线程每写一次现读一次，所以改了以后下一次写起照新的。
+//!
+//! 下播关了场景（施工 LV-64）：[`Board::clear`] 让写的线程把两个文件都写成空的（引擎那一头正在说的那一句可能等不到
+//! `said`）。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -100,6 +103,12 @@ impl Subtitles {
         out
     }
 
+    /// 两个都清空，不等到点：拿回要写的（两个文件都写成空的）。
+    pub fn clear(&mut self) -> Vec<(File, String)> {
+        *self = Subtitles::default();
+        vec![(File::Ai, String::new()), (File::Heard, String::new())]
+    }
+
     /// 下一次清空的时刻；没有要清的是 `None`。
     #[must_use]
     pub fn deadline(&self) -> Option<u64> {
@@ -110,9 +119,15 @@ impl Subtitles {
     }
 }
 
+/// 交给写的线程的：一批事件，或者两个都清空。
+enum Job {
+    Events(Vec<Value>),
+    Clear,
+}
+
 /// 写字幕和日志的那个线程的入口：`push` 不等，满了丢掉、记一笔。
 pub struct Board {
-    sender: SyncSender<Vec<Value>>,
+    sender: SyncSender<Job>,
     dir: Option<PathBuf>,
     /// 每行最多多少个汉字的宽度（0 是不断行），写的线程每写一次读一次。
     width: Arc<AtomicU64>,
@@ -149,7 +164,16 @@ impl Board {
 
     /// 交一批事件；排满了交回 `false`。
     pub fn push(&self, events: Vec<Value>) -> bool {
-        match self.sender.try_send(events) {
+        self.send(Job::Events(events))
+    }
+
+    /// 两个字幕都清空（施工 LV-64，下播关了场景）；排满了交回 `false`。
+    pub fn clear(&self) -> bool {
+        self.send(Job::Clear)
+    }
+
+    fn send(&self, job: Job) -> bool {
+        match self.sender.try_send(job) {
             Ok(()) => true,
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
         }
@@ -170,7 +194,7 @@ impl Board {
 }
 
 fn run(
-    received: &Receiver<Vec<Value>>,
+    received: &Receiver<Job>,
     dir: Option<&Path>,
     log: &EventLog,
     clock: &dyn Clock,
@@ -194,7 +218,8 @@ fn run(
             Duration::from_millis(at.saturating_sub(clock.now_ms()))
         });
         let writes = match received.recv_timeout(wait) {
-            Ok(events) => {
+            Ok(Job::Clear) => subtitles.clear(),
+            Ok(Job::Events(events)) => {
                 let mut writes = Vec::new();
                 for event in &events {
                     log.note(clock.unix_ms(), "stage", json!({"event": event}));

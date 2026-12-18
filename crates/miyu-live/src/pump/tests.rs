@@ -132,7 +132,10 @@ fn connection_states_and_drops_go_to_the_log_only() {
     let mut rig = rig("pump-log", &["坏词"]);
     rig.pump.event(
         0,
-        Event::Connection(Connection::Connected { room_id: 90001 }),
+        Event::Connection(Connection::Connected {
+            room_id: 90001,
+            live: None,
+        }),
     );
     assert_eq!(rig.watch.lock().unwrap().link, Link::Connected);
     rig.pump.event(

@@ -18,7 +18,13 @@ fn rule1_enter_follow_share_counts_and_connection_only_count() {
                 value: 9,
             },
         ),
-        (4, Event::Connection(Connection::Connected { room_id: 1 })),
+        (
+            4,
+            Event::Connection(Connection::Connected {
+                room_id: 1,
+                live: None,
+            }),
+        ),
         (5, Event::Enter(user(4, "丁"))),
     ];
     let (sieve, out) = run(Config::default(), &events, 100_000);

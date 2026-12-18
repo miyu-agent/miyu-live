@@ -18,7 +18,8 @@ upstream = "https://github.com/miyu-agent/miyu-live"
 icon = "radio"
 prefix = "live"
 
-# 包开着、设置里填了直播间号就自己连上（施工 LV-40 甲）。miyu live on [房间号]：马上连（不带房间号的照设置），也解除
+# 包开着、设置里填了直播间号就自己连上（施工 LV-40 甲）。miyu live on [房间号] [--now]：马上连（不带房间号的照设置；
+# 施工 LV-64：照在不在播交场景，带 --now 的不管在不在播马上交），也解除
 # off 的停住；off：关掉并停住，直到 on、设置里的直播间号改了或者包重新起来；status：状态和字幕文件的路径；login、logout：
 # 扫码登录、退出登录。
 [command]

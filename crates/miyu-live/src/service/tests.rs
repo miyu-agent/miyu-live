@@ -353,7 +353,7 @@ fn withheld_is_counted_and_the_banned_words_never_show() {
             Some("status") => Ok(json!({"banned": 1, "plain_after_ms": 0})),
             _ => Ok(json!({"plugins": [], "names": []})),
         });
-    let on = method(&rig.core, "on", json!({}));
+    let on = method(&rig.core, "on", json!({"now": true}));
     assert_eq!(on["room"], 90001, "{on}");
     let scene = rig
         .core
@@ -400,7 +400,7 @@ fn withheld_is_counted_and_the_banned_words_never_show() {
             json!({"keys": {"live.chat.banned": [WORD, too_long]}}),
         );
         std::thread::sleep(std::time::Duration::from_millis(50));
-        method(core, "on", json!({}))
+        method(core, "on", json!({"now": true}))
     };
     assert_eq!(
         refused["error"]["data"]["code"], "banned_too_long",
@@ -417,6 +417,7 @@ fn withheld_is_counted_and_the_banned_words_never_show() {
     assert!(!everything.contains(WORD), "{everything}");
 }
 
+mod air;
 mod auto;
 mod budget;
 mod captions;

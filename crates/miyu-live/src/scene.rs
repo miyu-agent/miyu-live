@@ -223,6 +223,24 @@ pub fn hand_over(
     Ok(strings("names"))
 }
 
+/// 不交场景的时候要 AI 的几个叫法（给筛子；自己连、还不知道在不在播时用，施工 LV-64）：`conversation.status` 的 `names`
+/// （总线约定：同 `conversation.scene` 的回应）。
+///
+/// # Errors
+///
+/// 引擎没有、拒了。
+pub fn names(core: &Core) -> Result<Vec<String>, Refused> {
+    let status = engine(core, "status", &json!({}))
+        .map_err(|error| refused("conversation.status", &error))?;
+    Ok(status["names"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect())
+}
+
 /// 关场景（`conversation.scene` 的 `on` 假）。会话留着。
 ///
 /// # Errors

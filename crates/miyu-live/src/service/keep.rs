@@ -1,6 +1,7 @@
 //! 包开着、设置里有直播间号就自己连（施工 LV-40 甲）。「现在该做什么」由 [`crate::auto`] 算，这里照做：包就绪以后的
 //! 线程每秒问一次，`on`、`off` 两个方法和配置推送（直播间号改了）也经过这里。自己开走的是 `on` 的同一条路
-//! （[`Service::open`]：凭据、假直播间不查登录、沙盒、禁词上限都在 `Stage::on` 那一步里）。
+//! （[`Service::open`]：凭据、假直播间不查登录、沙盒、禁词上限都在 `Stage` 那一步里），只是自己开的、不带 `--now` 的
+//! `on` 只连着、等开播才交场景（`Stage::connect`，施工 LV-64），`on --now` 是人明确要马上开，马上交（`Stage::on`）。
 //!
 //! 先后：开、关、照设置换都拿着 `turn` 这一把锁做，一次只做一件（锁在 `Stage` 里，[`crate::stage::Stage::turn`]：直播
 //! 会话被删了、记行的那一头重开时也拿它，施工 LV-48 丁；重开不成的走 [`Service::settle`]，照没开成排重试）。`off` 先在 [`Auto`] 里记下停住（不等锁，正卡在开的
@@ -8,6 +9,7 @@
 //! 正卡在调核心的时候来了 `off`：`off` 等它开完，再把它刚开的关掉；之后每次问都看到停住，不会再开。`on` 在 `turn`
 //! 里解除停住，和 `off` 谁后拿到锁照谁的。[`Auto`] 的锁只在算和记的那一下拿着，从来不在拿着它的时候去拿别的锁。
 
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -29,6 +31,8 @@ const TICK: Duration = Duration::from_secs(1);
 pub(super) struct Keep {
     clock: Arc<dyn Clock>,
     auto: Mutex<Auto>,
+    /// 不带 `--now` 的 `on` 新连上时，最多等多久读到在不在播再回话（毫秒，`on.rs`；测试里是 0，要的自己设）。
+    pub(super) on_wait_ms: AtomicU64,
 }
 
 impl Keep {
@@ -36,6 +40,7 @@ impl Keep {
         Keep {
             clock,
             auto: Mutex::new(Auto::default()),
+            on_wait_ms: AtomicU64::new(super::on::WAIT_MS),
         }
     }
 
@@ -67,8 +72,12 @@ impl Service {
                 self.stage.off(core);
             }
             Plan::Open(room) => {
-                let result = self.open(core, Some(room));
-                self.settle(&result);
+                // 自己连的连上了只是连着：重试的间隔不从头算，等场景交了（`Stage::when_aired` 的钩子）才从头算，
+                // 交场景不成、关掉重来的接着翻倍（施工 LV-64）。
+                let result = self.open(core, Some(room), false);
+                if result.is_err() {
+                    self.settle(&result);
+                }
             }
         }
     }
@@ -80,12 +89,20 @@ impl Service {
         }
     }
 
-    /// `on` 方法：解除停住，开（`room` 是命令行给的，没给的照设置），结果记下（没开成的照样排重试）。
-    pub(super) fn on_now(&self, core: &Core, room: Option<u64>) -> Result<Venue, OnError> {
+    /// `on` 方法：解除停住，开（`room` 是命令行给的，没给的照设置），结果记下（没开成的照样排重试）。`now`（`--now`）
+    /// 不管在不在播马上交场景；不带的同自己连，照在不在播算（施工 LV-64 复核改的）。
+    pub(super) fn on_now(
+        &self,
+        core: &Core,
+        room: Option<u64>,
+        now: bool,
+    ) -> Result<Venue, OnError> {
         let _turn = self.stage.turn();
         lock(&self.keep.auto).resume();
-        let result = self.open(core, room);
-        self.settle(&result);
+        let result = self.open(core, room, now);
+        if now || result.is_err() {
+            self.settle(&result);
+        }
         result
     }
 
@@ -97,15 +114,20 @@ impl Service {
         self.stage.off(core)
     }
 
-    /// 开：`on` 和自己开共用的那一条路。配置每次现读，凭据照 [`Service::credentials`]。
-    fn open(&self, core: &Core, room: Option<u64>) -> Result<Venue, OnError> {
+    /// 开：`on` 和自己开共用的那一条路。配置每次现读，凭据照 [`Service::credentials`]。`forced` 是 `on` 方法（马上交
+    /// 场景、不管在不在播），不是的只连着、等开播（施工 LV-64）。
+    fn open(&self, core: &Core, room: Option<u64>, forced: bool) -> Result<Venue, OnError> {
         let settings = Settings::from_config(&core.config());
         let credentials = self.credentials();
-        self.stage.on(core, room, &settings, credentials)
+        if forced {
+            self.stage.on(core, room, &settings, credentials)
+        } else {
+            self.stage.connect(core, room, &settings, credentials)
+        }
     }
 
     /// 记下开的结果；没开成、该记日志的记一条 `auto`（原因码、多久以后再试）。不发通知、不放提示音。
-    pub(super) fn settle(&self, result: &Result<Venue, OnError>) {
+    pub(super) fn settle<T>(&self, result: &Result<T, OnError>) {
         let note = {
             let mut auto = lock(&self.keep.auto);
             match result {

@@ -4,7 +4,8 @@
 //!
 //! 文件一行一条：`{"t": 收到的 Unix 毫秒, "op": 操作码, "body": 正文}`，只认操作码 5（业务报文），经 `live-bili` 的解析
 //! 变成事件。录音里没有房间和主播的编号，所以文件可以在第一行写 `{"room_id": 真实房间号, "streamer": 主播的用户编号}`
-//! （没有 `op`），不写的房间号用 `on` 给的、主播编号是 0（这时没有人被认成主播）。回放开始先交一个「连上了」。
+//! （没有 `op`），不写的房间号用 `on` 给的、主播编号是 0（这时没有人被认成主播）。回放开始先交一个「连上了」；第一行
+//! 还可以写 `"live": true` 或者 `false`（施工 LV-64），说连上时房间信息里在不在播，不写的是读不到（当成在播）。
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,7 +61,10 @@ pub fn parse(text: &str, room: u64) -> Result<Vec<(u64, Event)>, String> {
     let mut first = None;
     let mut out = vec![(
         0,
-        Event::Connection(Connection::Connected { room_id: room }),
+        Event::Connection(Connection::Connected {
+            room_id: room,
+            live: None,
+        }),
     )];
     for (n, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
@@ -73,6 +77,7 @@ pub fn parse(text: &str, room: u64) -> Result<Vec<(u64, Event)>, String> {
             context.streamer = value["streamer"].as_u64().unwrap_or(0);
             out[0].1 = Event::Connection(Connection::Connected {
                 room_id: context.room_id,
+                live: value["live"].as_bool(),
             });
             continue;
         }

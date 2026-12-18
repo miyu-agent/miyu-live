@@ -204,7 +204,7 @@ fn normalized(value: Value, dir: &str) -> Value {
 }
 
 fn on_status(rig: &Rig) -> Value {
-    let on = method(&rig.core, "on", json!({}));
+    let on = method(&rig.core, "on", json!({"now": true}));
     assert_eq!(on["room"], 90001, "{on}");
     let status = method(&rig.core, "status", json!({}));
     method(&rig.core, "off", json!({}));
@@ -222,7 +222,8 @@ fn on_status(rig: &Rig) -> Value {
 /// 8 条」那一句（接弹幕那一句后面；施工 LV-48 丙把默认改成 6，两份里的数跟着改）、流量里的 `"late": 0` 和判断那一行里
 /// 「等判断太久没用上 0 条」，沙盒默认改成关（己），`"sandbox"` 和沙盒那一句换成关着的；施工 LV-48 丁在两份的 `tally` 里
 /// 各手加了 `"stale": 0`（重开时丢掉的）；施工 LV-49 乙在两份里各手加了「判断用的模型：跟随 Miyu 的设置」那一句（接弹幕
-/// 那一句后面），别的没动。
+/// 那一句后面），别的没动；施工 LV-64 在两份里各手加了 `"air": "forced"`、流量里的 `"off_air": 0` 和在不在播那一句（第一行
+/// 后面，`on` 方法是人手动开的；复核以后这里调的是 `on --now`，那一句跟着写 `miyu live on --now`）。
 #[test]
 fn on_status_is_unchanged() {
     let named = rig("svc-on-named", Some(&encode(&fake_credentials())));

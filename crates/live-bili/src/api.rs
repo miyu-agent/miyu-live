@@ -38,6 +38,18 @@ pub(crate) struct Room {
     pub id: u64,
     /// 主播的用户编号。
     pub streamer: u64,
+    /// 现在在不在播（`data.live_status`：1 在播；0 没开播、2 轮播都算没在播）；没有这一格、认不得的值是 `None`。
+    pub live: Option<bool>,
+}
+
+/// `live_status` 的意思：1 直播中，0 未开播，2 轮播中（主播没在播，平台放录像）。没有录到真实的样本，取值照别的读同一个
+/// 接口的程序（施工 LV-64 的结果）。别的值、没有这一格的是 `None`（上层当成在播）。
+fn live_of(data: &Value) -> Option<bool> {
+    match data.get("live_status").and_then(Value::as_u64)? {
+        1 => Some(true),
+        0 | 2 => Some(false),
+        _ => None,
+    }
 }
 
 /// 弹幕服务器。
@@ -172,7 +184,7 @@ impl ApiSession {
         Ok(())
     }
 
-    /// 短号或者真号都行，交回真实房间号和主播的用户编号。
+    /// 短号或者真号都行，交回真实房间号、主播的用户编号和现在在不在播。
     pub(crate) fn room(&mut self, room: u64) -> Result<Room, ApiError> {
         let params = [("room_id".to_string(), room.to_string())];
         let data = self.get_data(LIVE_API, "/room/v1/Room/get_info", &params)?;
@@ -182,7 +194,11 @@ impl ApiSession {
             .filter(|&v| v > 0);
         let streamer = data.get("uid").and_then(Value::as_u64);
         match (id, streamer) {
-            (Some(id), Some(streamer)) => Ok(Room { id, streamer }),
+            (Some(id), Some(streamer)) => Ok(Room {
+                id,
+                streamer,
+                live: live_of(&data),
+            }),
             _ => Err(ApiError::Format("get_info: no room_id/uid".into())),
         }
     }

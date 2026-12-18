@@ -63,7 +63,7 @@ fn the_judge_model_follows_the_setting() {
             .map(|line| line["params"].clone())
             .collect()
     };
-    assert_eq!(method(&rig.core, "on", json!({}))["room"], 90001);
+    assert_eq!(method(&rig.core, "on", json!({"now": true}))["room"], 90001);
     let status = method(&rig.core, "status", json!({}));
     assert!(
         lines(&status).contains(&"判断用的模型：跟随 Miyu 的设置；思考程度：off".to_string()),
@@ -140,7 +140,7 @@ fn an_unset_effort_is_left_out() {
     rig.core.answer("model.call", |_| {
         Ok(json!({"text": YES, "provider": "p", "model": "m"}))
     });
-    assert_eq!(method(&rig.core, "on", json!({}))["room"], 90001);
+    assert_eq!(method(&rig.core, "on", json!({"now": true}))["room"], 90001);
     let status = method(&rig.core, "status", json!({}));
     assert!(
         lines(&status)

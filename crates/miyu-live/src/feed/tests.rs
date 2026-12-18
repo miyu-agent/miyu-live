@@ -18,6 +18,30 @@ pub fn danmu(t: u64, uid: u64, name: &str, text: &str) -> String {
 
 const HEAD: &str = r#"{"room_id": 90001, "streamer": 2001}"#;
 
+/// 头一行的 `live`（施工 LV-64）：写了的交在「连上了」里，不写、不是真假的是读不到。
+#[test]
+fn the_head_line_may_say_whether_the_room_is_live() {
+    for (head, want) in [
+        (r#"{"room_id": 90001, "live": false}"#, Some(false)),
+        (r#"{"room_id": 90001, "live": true}"#, Some(true)),
+        (r#"{"room_id": 90001, "live": 1}"#, None),
+        (HEAD, None),
+    ] {
+        let events = parse(head, 12).unwrap();
+        assert_eq!(
+            events,
+            [(
+                0,
+                Event::Connection(Connection::Connected {
+                    room_id: 90001,
+                    live: want
+                })
+            )],
+            "{head}"
+        );
+    }
+}
+
 #[test]
 fn the_head_line_sets_room_and_streamer_and_times_are_relative() {
     let text = [
@@ -34,7 +58,10 @@ fn the_head_line_sets_room_and_streamer_and_times_are_relative() {
         events[0],
         (
             0,
-            Event::Connection(Connection::Connected { room_id: 90001 })
+            Event::Connection(Connection::Connected {
+                room_id: 90001,
+                live: None
+            })
         )
     );
     let Event::Chat(first) = &events[1].1 else {
@@ -52,7 +79,10 @@ fn the_head_line_sets_room_and_streamer_and_times_are_relative() {
     let plain = parse(&danmu(5, 2001, "样本主播", "嗯"), 77).unwrap();
     assert_eq!(
         plain[0].1,
-        Event::Connection(Connection::Connected { room_id: 77 })
+        Event::Connection(Connection::Connected {
+            room_id: 77,
+            live: None
+        })
     );
     let Event::Chat(nobody) = &plain[1].1 else {
         panic!()
@@ -101,7 +131,8 @@ fn replay_follows_the_times_and_stops_when_dropped() {
     assert!(missing.open(1, None).is_err());
 }
 
-/// 端到端用的假直播间（`tools/e2e/feed/basic.jsonl`）读得出：三条弹幕、一份 5 元的礼物、主播的一条、关掉以后的一条。
+/// 端到端用的假直播间（`tools/e2e/feed/basic.jsonl`）读得出：连上时没在播、开播以前的一条、开播（施工 LV-64），三条弹幕、
+/// 一份 5 元的礼物、主播的一条、关掉以后的一条。
 #[test]
 fn the_end_to_end_feed_parses() {
     let text = include_str!("../../../../tools/e2e/feed/basic.jsonl");
@@ -122,8 +153,10 @@ fn the_end_to_end_feed_parses() {
     assert_eq!(
         short,
         [
-            "0 Connection(Connected { room_id: 90001 })",
+            "0 Connection(Connected { room_id: 90001, live: Some(false) })",
             "0 Count { kind: OnlineRank, value: 3 }",
+            "5000 1006 开播以前的弹幕 false",
+            "10000 LiveStart",
             "20000 1001 主播晚上好 false",
             "22000 1002 今天播什么呀？ false",
             "24000 1003 来了来了 false",

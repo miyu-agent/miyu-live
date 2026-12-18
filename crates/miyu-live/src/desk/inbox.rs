@@ -25,6 +25,8 @@ pub enum Signal {
     Rules(Rules),
     /// 这个会话没有了（`session.configure` 回了 `session_not_found`，施工 LV-48 丁）：还是它的话重开。
     Gone(String),
+    /// 平台说了在不在播（施工 LV-64）：叫醒记行的那一头，照共用的 [`crate::air::Air`] 看要不要交、关场景。
+    Air,
 }
 
 #[derive(Default)]

@@ -99,10 +99,16 @@ fn wait_for(label: &str, what: impl Fn() -> bool) {
 }
 
 impl Rig {
+    /// 调方法；`on` 带 `now`（施工 LV-64 复核：不带的照在不在播算，这里的假直播间什么都不说）。
     fn method(&self, name: &str) -> Value {
+        let params = if name == "on" {
+            json!({"now": true})
+        } else {
+            json!({})
+        };
         self.core.request(
             "method.call",
-            &json!({"method": name, "language": "zh", "params": {}}),
+            &json!({"method": name, "language": "zh", "params": params}),
         )
     }
 

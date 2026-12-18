@@ -39,7 +39,10 @@ fn a_cleared_live_session_gets_the_intro_again() {
     );
     rig.core
         .answer("session.note", |_| Ok(json!({"events": [1]})));
-    assert_eq!(method(&rig.core, "on", json!({}))["session"], "s1");
+    assert_eq!(
+        method(&rig.core, "on", json!({"now": true}))["session"],
+        "s1"
+    );
     assert!(
         notes(&rig).is_empty(),
         "the found session already has this intro"
@@ -70,7 +73,10 @@ fn a_refused_note_does_not_stop_the_chat() {
     });
     rig.core
         .answer("session.send", |_| Ok(json!({"events": [10]})));
-    assert_eq!(method(&rig.core, "on", json!({}))["session"], "s1");
+    assert_eq!(
+        method(&rig.core, "on", json!({"now": true}))["session"],
+        "s1"
+    );
     cleared(&rig, "s1");
     assert_eq!(notes(&rig).len(), 1, "tried once, not again");
     rig.room.send(chat(1001, "样本观众甲", "主播好", false));
@@ -104,7 +110,10 @@ fn a_kept_intro_is_not_noted_again_after_a_clear() {
     });
     rig.core
         .answer("session.note", |_| Ok(json!({"events": [1]})));
-    assert_eq!(method(&rig.core, "on", json!({}))["session"], "s2");
+    assert_eq!(
+        method(&rig.core, "on", json!({"now": true}))["session"],
+        "s2"
+    );
     assert_eq!(
         notes(&rig),
         [json!({"session": "s2", "facts": [{"kind": "live", "text": INTRO, "keep": true}]})]
@@ -133,7 +142,10 @@ fn an_old_core_gets_the_intro_again_after_each_clear() {
         }
         Ok(json!({"events": [1]}))
     });
-    assert_eq!(method(&rig.core, "on", json!({}))["session"], "s2");
+    assert_eq!(
+        method(&rig.core, "on", json!({"now": true}))["session"],
+        "s2"
+    );
     let plain = json!({"session": "s2", "facts": [{"kind": "live", "text": INTRO}]});
     let sent = notes(&rig);
     assert_eq!(sent.len(), 2);

@@ -121,6 +121,20 @@ pub enum Say {
     JudgeModelFollow,
     /// 选的判断用的模型用不了：{0} 模型，{1} 核心回的码。
     JudgeModelGone,
+    /// 在不在播（施工 LV-64，下同；{0} 是没在播时没交给 AI 的弹幕和礼物）：在播。
+    AirLive,
+    /// 读不到在不在播，当成在播。
+    AirUnknown,
+    /// 没在播，等开播：只连着。
+    AirWaiting,
+    /// 还没连上过，不知道在不在播。
+    AirChecking,
+    /// 人用 `miyu live on --now` 开的。
+    AirForced,
+    /// 不带 `--now` 的 `on` 的回话：直播间现在没在播，开播以后自动开始，想马上开用 `--now`（施工 LV-64 复核）。
+    OnWaiting,
+    /// 同上，还不知道在不在播。
+    OnChecking,
 }
 
 // 一张表：一句一行，拆开反而难找。
@@ -368,6 +382,42 @@ fn three(say: Say) -> Three {
             "判断用的模型 {0} 用不了（{1}），这时的弹幕照判不了处理；请在设置里另选一个",
             "The model for deciding, {0}, is not available ({1}); chat is treated as undecided until you pick another in the settings",
             "判断に使うモデル {0} が使えません（{1}）。設定で別のモデルを選ぶまで、コメントは判断できなかったものとして扱います",
+        ],
+        // 在不在播（施工 LV-64）。
+        Say::AirLive => [
+            "直播间：在播，AI 在直播里说话（没在播时没交给 AI 的弹幕和礼物 {0} 条）",
+            "Room: live, the AI talks in the stream (chat and gifts not handed to the AI while not live: {0})",
+            "配信ルーム：配信中。AI は配信で話します（配信していない間に AI に渡さなかったコメントとギフト：{0} 件）",
+        ],
+        Say::AirUnknown => [
+            "直播间：读不到在不在播，当成在播，AI 在直播里说话（没在播时没交给 AI 的弹幕和礼物 {0} 条）",
+            "Room: cannot tell whether it is live, so it is treated as live and the AI talks in the stream (chat and gifts not handed to the AI while not live: {0})",
+            "配信ルーム：配信中かどうか分からないため、配信中として扱います。AI は配信で話します（配信していない間に AI に渡さなかったコメントとギフト：{0} 件）",
+        ],
+        Say::AirWaiting => [
+            "直播间：没在播，等开播。现在只连着直播间，AI 不说话，平常的语音对话照常；开播以后自动开始（没在播时没交给 AI 的弹幕和礼物 {0} 条）",
+            "Room: not live, waiting for the stream to start. Only connected to the room: the AI does not talk and your usual voice conversation works as normal; it starts by itself when the stream starts (chat and gifts not handed to the AI while not live: {0})",
+            "配信ルーム：配信していません。開始を待っています。いまはルームに接続しているだけで、AI は話さず、普段の音声会話はそのまま使えます。配信が始まると自動で始まります（配信していない間に AI に渡さなかったコメントとギフト：{0} 件）",
+        ],
+        Say::AirChecking => [
+            "直播间：还不知道在不在播，连上以后再看；这之前 AI 不说话（没在播时没交给 AI 的弹幕和礼物 {0} 条）",
+            "Room: not known yet whether it is live; this is checked once connected, and until then the AI does not talk (chat and gifts not handed to the AI while not live: {0})",
+            "配信ルーム：配信中かどうかはまだ分かりません。接続してから確認し、それまで AI は話しません（配信していない間に AI に渡さなかったコメントとギフト：{0} 件）",
+        ],
+        Say::AirForced => [
+            "直播间：用 miyu live on --now 手动开的，不管在不在播，AI 都在直播里说话，直到 miyu live off（没在播时没交给 AI 的弹幕和礼物 {0} 条）",
+            "Room: started by hand with miyu live on --now, so the AI talks in the stream whether or not it is live, until miyu live off (chat and gifts not handed to the AI while not live: {0})",
+            "配信ルーム：miyu live on --now で手動で開始しました。配信中かどうかに関係なく、miyu live off まで AI は配信で話します（配信していない間に AI に渡さなかったコメントとギフト：{0} 件）",
+        ],
+        Say::OnWaiting => [
+            "直播间现在没在播：只连着，开播以后自动开始。想不等开播马上开始，运行 miyu live on --now。",
+            "The room is not live now: it stays connected and starts by itself when the stream starts. To start now without waiting, run miyu live on --now.",
+            "配信ルームはいま配信していません。接続したまま、配信が始まると自動で始まります。待たずにすぐ始めるには miyu live on --now を実行してください。",
+        ],
+        Say::OnChecking => [
+            "还不知道直播间现在在不在播：连上以后照在不在播算，没在播就等开播。想不等开播马上开始，运行 miyu live on --now。",
+            "It is not known yet whether the room is live: once connected, it follows whether the room is live and waits for the stream if it is not. To start now without waiting, run miyu live on --now.",
+            "配信ルームが配信中かどうかはまだ分かりません。接続後は配信中かどうかに従い、配信していなければ開始を待ちます。待たずにすぐ始めるには miyu live on --now を実行してください。",
         ],
         // 预算（施工 LV-41 乙）。
         Say::Budget => [

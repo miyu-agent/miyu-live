@@ -114,7 +114,7 @@ fn on_status_tells_the_rule_and_the_counts() {
         let config = json!({"live.room": "90001", "live.reply.judge": judge,
                             "live.pace.talk": "FAKE-VALUE", "live.pace.budget": "FAKE-VALUE"});
         let rig = rig(&format!("svc-reply-on-{judge}"), config, false);
-        let on = method(&rig.core, "on", json!({}));
+        let on = method(&rig.core, "on", json!({"now": true}));
         assert_eq!(on["room"], 90001, "{on}");
         let scene = sent(&rig.core.received(), "bus.call")
             .into_iter()
@@ -141,7 +141,7 @@ fn on_status_tells_the_rule_and_the_counts() {
 fn a_pushed_rule_applies_to_later_lines() {
     let rig = rig("svc-reply-push", json!({"live.room": "90001"}), false);
     answer_the_judge(&rig);
-    assert_eq!(method(&rig.core, "on", json!({}))["room"], 90001);
+    assert_eq!(method(&rig.core, "on", json!({"now": true}))["room"], 90001);
     rig.room.send(chat(1001, "样本观众甲", "第一条", false));
     wait_for("the first write", || {
         writes(&rig.core.received()).len() == 1
@@ -207,10 +207,16 @@ fn off_does_not_wait_for_a_held_judge() {
         Some("status") => Ok(json!({"plain_after_ms": 0})),
         _ => Ok(json!({"plugins": [], "names": []})),
     });
+    // `on` 带 `now`（施工 LV-64 复核：不带的照在不在播算，这里的假直播间什么都不说）。
     let call = |name: &str| {
+        let params = if name == "on" {
+            json!({"now": true})
+        } else {
+            json!({})
+        };
         core.request(
             "method.call",
-            &json!({"method": name, "language": "zh", "params": {}}),
+            &json!({"method": name, "language": "zh", "params": params}),
         )
     };
     assert_eq!(call("on")["room"], 90001);
