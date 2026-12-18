@@ -4,7 +4,11 @@
 use super::{SLIDERS, Table, manifest, quoted};
 
 /// 这几项的中文说明照施工单原文（沙盒的照施工 LV-41 己）。
-const DESCRIPTIONS: [(&str, &str); 7] = [
+const DESCRIPTIONS: [(&str, &str); 8] = [
+    (
+        "judge.effort",
+        "判断用的模型思考多少。档位是所选模型自己的；不思考最快，思考得多的档位判一次可能超过 10 秒的时限，超时的弹幕照判不了处理。",
+    ),
     (
         "subtitle.width",
         "字幕文件里每一行最多这么多个汉字的宽度（两个英文字母算一个汉字），超出的另起一行。0 是不断行。",
@@ -98,8 +102,8 @@ fn the_descriptions_fit_the_settings_page() {
     }
     assert_eq!(
         checked,
-        7 * 3 + 2 * 3,
-        "seven items, two choices, three languages"
+        8 * 3 + 2 * 3,
+        "eight items, two choices, three languages"
     );
     assert_eq!(width("AI 看不到。"), 3 + 8);
     for (key, description) in DESCRIPTIONS {
@@ -169,4 +173,33 @@ fn live_sessions_are_listed_and_the_room_connects_by_itself() {
         all_languages.contains("by itself") && all_languages.contains("自動で"),
         "{all_languages}"
     );
+}
+
+/// 思考程度（施工 LV-50）：核心 PC-5 的 `type = "effort"`，`model` 指同一节里的 `judge.model`（写法同 `shown_when` 指项：
+/// 组里的项写 `<组>.<名字>`），出厂 `off`；排在「判断用的模型」后面，同在「由模型判断时」那一节（节上挂着 `shown_when`）。
+/// 清单的注释写明要带 PC-5 的核心（最低核心的数施工 LV-61 丙填上了，由 `release.rs` 守着）。
+#[test]
+fn the_effort_follows_the_judge_model() {
+    let all = manifest();
+    let effort = all
+        .iter()
+        .find(|table| table.head == "settings.judge.effort")
+        .unwrap();
+    assert_eq!(effort.get("type"), Some("\"effort\""));
+    assert_eq!(effort.get("model"), Some("\"judge.model\""));
+    assert_eq!(effort.get("default"), Some("\"off\""));
+    let heads: Vec<&str> = all.iter().map(|table| table.head.as_str()).collect();
+    let at = |head: &str| heads.iter().position(|one| *one == head).unwrap();
+    assert_eq!(at("settings.judge.effort"), at("settings.judge.model") + 1);
+    let section = all
+        .iter()
+        .find(|table| table.head == "settings.judge")
+        .unwrap();
+    assert_eq!(
+        section.get("shown_when"),
+        Some(r#"{ "reply.judge" = "model" }"#)
+    );
+    let text = std::fs::read_to_string(super::MANIFEST).unwrap();
+    assert!(text.contains("要带 PC-5"), "the core version note");
+    assert_eq!(quoted("judge.model"), "\"judge.model\"");
 }

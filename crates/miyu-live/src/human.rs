@@ -49,7 +49,8 @@ pub enum Say {
     Anonymous,
     /// 凭据失效，改成匿名。
     Rejected,
-    /// 记进会话 {0} 条，记不进 {1} 条，告诉引擎失败 {2} 条，排满丢掉 {3} 条。
+    /// 交给引擎 {0} 条（记进会话、告诉引擎都成了的，`tally.written`），记不进会话 {1} 条，告诉引擎失败 {2} 条，排满丢掉 {3} 条
+    /// （施工 LV-61 丁：原来第一格写「记进会话」，可是记进了会话、没交给引擎的不算在里面）。
     Tally,
     /// 流量：连接交来的，弹幕、礼物、醒目留言、上舰、进场、关注、分享、别的（{0}～{7}）。
     TrafficIn,
@@ -112,8 +113,10 @@ pub enum Say {
     RoomTitle,
     /// 现在生效的每分钟处理的弹幕：{0} 条（施工 LV-41 乙）。
     Budget,
-    /// 判断用的模型：{0}（施工 LV-49 乙）。
+    /// 判断用的模型：{0}（施工 LV-49 乙）；思考程度：{1}（施工 LV-50）。
     JudgeModel,
+    /// 思考程度没设：跟随模型的设置（施工 LV-50）。
+    JudgeEffortFollow,
     /// 判断用的模型没选：跟随 Miyu 的设置。
     JudgeModelFollow,
     /// 选的判断用的模型用不了：{0} 模型，{1} 核心回的码。
@@ -214,9 +217,9 @@ fn three(say: Say) -> Three {
             "ログイン情報が無効になったため匿名で接続しています。視聴者の名前は見えません",
         ],
         Say::Tally => [
-            "记进会话 {0} 条；记不进 {1} 条；告诉引擎失败 {2} 条；排满丢掉 {3} 条",
-            "Lines recorded: {0}; not recorded: {1}; engine not told: {2}; dropped from a full queue: {3}",
-            "記録 {0} 件、記録失敗 {1} 件、エンジンへの通知失敗 {2} 件、キュー超過で破棄 {3} 件",
+            "交给引擎 {0} 条；记不进会话 {1} 条；告诉引擎失败 {2} 条；排满丢掉 {3} 条",
+            "Lines handed to the engine: {0}; not recorded: {1}; engine not told: {2}; dropped from a full queue: {3}",
+            "エンジンに渡した行 {0} 件、記録失敗 {1} 件、エンジンへの通知失敗 {2} 件、キュー超過で破棄 {3} 件",
         ],
         Say::TrafficIn => [
             "连接交来：弹幕 {0}、礼物 {1}、醒目留言 {2}、上舰 {3}、进场 {4}、关注 {5}、分享 {6}、别的 {7}",
@@ -347,9 +350,14 @@ fn three(say: Say) -> Three {
         Say::RoomTitle => ["直播间 {0}", "Live room {0}", "配信ルーム {0}"],
         // 判断用的模型（施工 LV-49 乙）。
         Say::JudgeModel => [
-            "判断用的模型：{0}",
-            "Model for deciding: {0}",
-            "判断に使うモデル：{0}",
+            "判断用的模型：{0}；思考程度：{1}",
+            "Model for deciding: {0}; thinking effort: {1}",
+            "判断に使うモデル：{0}／思考の程度：{1}",
+        ],
+        Say::JudgeEffortFollow => [
+            "跟随模型的设置",
+            "following the model's setting",
+            "モデルの設定に従う",
         ],
         Say::JudgeModelFollow => [
             "跟随 Miyu 的设置",

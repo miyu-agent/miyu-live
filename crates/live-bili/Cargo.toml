@@ -10,7 +10,8 @@ publish.workspace = true
 [dependencies]
 # 不带平台字样的事件定义（LV-8 从这里搬出去的），照旧从这个库导出。
 live-event.workspace = true
-# HTTP：取房间、wbi 密钥、弹幕服务器、扫码登录。rustls + ring，不要 OpenSSL；gzip 是 B 站接口会用的正文压缩。
+# HTTP：取房间、wbi 密钥、弹幕服务器、扫码登录。rustls，加密后端是 aws-lc-rs（ureq 的 rustls 特性选的，见 Cargo.lock 里
+# rustls 的依赖；ring 只经 rustls-webpki 带进来），不要 OpenSSL；gzip 是 B 站接口会用的正文压缩。
 ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip"] }
 # 弹幕的 WebSocket。同步的，不要异步运行时；TLS 用 rustls 和 webpki 根证书，和 ureq 共用一份 rustls。
 tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }

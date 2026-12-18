@@ -39,7 +39,7 @@ pub struct Settings {
     pub banned: Vec<String>,
     /// 直播会话的沙盒开关：默认关着（施工 LV-13 第二节甲是开着；施工 LV-41 己项目主人定直播会话照开放权限用）。
     pub sandbox: bool,
-    /// 接弹幕的规矩（施工 LV-35 丙）：默认由模型判断、带人格、点名的直接接。
+    /// 接弹幕的规矩（施工 LV-35 丙）：默认由模型判断、带人格、点名的也先判断（施工 LV-49 甲）。
     pub reply: Rules,
     /// 字幕每行最多多少个汉字的宽度，0 是不断行（施工 LV-44 戊）：默认 [`SUBTITLE_WIDTH`]。
     pub subtitle_width: u64,
@@ -68,6 +68,7 @@ const BUDGET: &str = "reply.budget";
 const JUDGE_PERSONA: &str = "judge.persona";
 const JUDGE_NAMED: &str = "judge.named";
 const JUDGE_MODEL: &str = "judge.model";
+const JUDGE_EFFORT: &str = "judge.effort";
 const THANK_FROM: &str = "chat.thank_from";
 const BANNED: &str = "chat.banned";
 const PERSONA: &str = "session.persona";
@@ -85,10 +86,10 @@ pub fn sandbox_changed(changed: &Map<String, Value>) -> bool {
     changed.contains_key(&key(SANDBOX))
 }
 
-/// 推来的改了的配置里有没有接弹幕的规矩那几项之一（要不要接、判断时带人格、点名的先判断、判断用的模型）。
+/// 推来的改了的配置里有没有接弹幕的规矩那几项之一（要不要接、判断时带人格、点名的先判断、判断用的模型、思考程度）。
 #[must_use]
 pub fn rules_changed(changed: &Map<String, Value>) -> bool {
-    [JUDGE, JUDGE_PERSONA, JUDGE_NAMED, JUDGE_MODEL]
+    [JUDGE, JUDGE_PERSONA, JUDGE_NAMED, JUDGE_MODEL, JUDGE_EFFORT]
         .iter()
         .any(|name| changed.contains_key(&key(name)))
 }
@@ -174,6 +175,8 @@ impl Settings {
                 persona: flag(JUDGE_PERSONA, defaults.reply.persona),
                 named: flag(JUDGE_NAMED, defaults.reply.named),
                 model: Some(text(JUDGE_MODEL)).filter(|model| !model.is_empty()),
+                // 没有值是跟随模型的设置（核心 PC-5：unset 以后就没有这个值）；写法照核心查过的，空的当没有。
+                effort: Some(text(JUDGE_EFFORT)).filter(|effort| !effort.is_empty()),
             },
             subtitle_width: config
                 .get(&key(SUBTITLE_WIDTH_KEY))

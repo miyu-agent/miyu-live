@@ -6,8 +6,8 @@
 //!   n 行一共调 n 次。几行的 `current` 一行一条接起来。
 //! - 人格：`judge.persona` 开着、交了人格编号的，调 `persona.read {persona, prompt: "persona"}`；拒了、没写的不带，照样问。
 //! - 问判官：`model.call`，`purpose: "live-judge"`（用量页上和 im 的判官分开）；没有指定模型的写 `side: "judge"` 和直播会话，指定了的只写 `model`；另带
-//!   `effort: "off"`（关掉思考）。核心回 `bad_params` 的去掉 `effort` 再问一次（不算一次重试），这一次没有再回 `bad_params`
-//!   的记下这个核心不认，之后不再带。
+//!   `effort`：设置 `judge.effort` 的值原样交（施工 LV-50，出厂是 `off`，关掉思考），没设的（跟随模型的设置）不交。核心回
+//!   `bad_params` 的去掉 `effort` 再问一次（不算一次重试），这一次没有再回 `bad_params` 的记下这个核心不认，之后不再带。
 //! - 时限：从开始算一整次最多 `judge.timeout`（几次调用一起算），问判官的每一次最多 `judge.attempt_timeout`；只在回答读不
 //!   出来时重问，最多 `judge.retries` 次（照 im）。
 
@@ -24,14 +24,12 @@ use super::{Outcome, Referee, Unjudged, Weighed};
 pub const PURPOSE: &str = "live-judge";
 /// `model.call` 的旁路请求，同清单 `[[side]] id`。
 pub const SIDE: &str = "judge";
-/// 关掉思考的 `effort`。
-pub const EFFORT_OFF: &str = "off";
 /// 核心不认参数时的原因码。
 const BAD_PARAMS: &str = "bad_params";
 /// `venue.records` 收的 `count + grow` 的上限。
 const RECORDS_MAX: usize = 100;
 
-/// 问判官要的：直播会话、人格编号、指定的模型。
+/// 问判官要的：直播会话、人格编号、指定的模型、思考程度。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Call<'a> {
     /// 直播会话的编号。
@@ -40,6 +38,8 @@ pub struct Call<'a> {
     pub persona: Option<&'a str>,
     /// 外面指定的模型（`<供应商>/<模型>` 或 `@<池>`）；`None` 的照出厂参数的 `judge.model`，那里也没有的走旁路请求。
     pub model: Option<&'a str>,
+    /// 交给 `model.call` 的 `effort`（设置 `judge.effort` 原样的字，施工 LV-50）；`None` 是不交（跟随模型的设置）。
+    pub effort: Option<&'a str>,
 }
 
 impl Referee {
@@ -147,7 +147,7 @@ impl Referee {
                 break;
             }
             tries += 1;
-            let reply = match self.model_call(core, &params, attempt, deadline) {
+            let reply = match self.model_call(core, &params, call.effort, (attempt, deadline)) {
                 Ok(reply) => reply,
                 Err(error) => {
                     why = error;
@@ -166,20 +166,21 @@ impl Referee {
         (Err(why), tries, model)
     }
 
-    /// 问一次 `model.call`：带着 `effort`（这个核心还没拒过它的话）；回 `bad_params` 的去掉它再问一次。
+    /// 问一次 `model.call`：设了思考程度 `effort` 的带着它（这个核心还没拒过这一格的话）；回 `bad_params` 的去掉它再问一次。
+    /// 没设的不带。
     fn model_call(
         &self,
         core: &Core,
         params: &Value,
-        attempt: Duration,
-        deadline: Instant,
+        effort: Option<&str>,
+        (attempt, deadline): (Duration, Instant),
     ) -> Result<Value, Unjudged> {
         let wait = || attempt.min(deadline.saturating_duration_since(Instant::now()));
-        if !self.effort.load(Ordering::SeqCst) {
+        let Some(effort) = effort.filter(|_| self.effort.load(Ordering::SeqCst)) else {
             return call_within(core, "model.call", params.clone(), wait());
-        }
+        };
         let mut with = params.clone();
-        with["effort"] = json!(EFFORT_OFF);
+        with["effort"] = json!(effort);
         match call_within(core, "model.call", with, wait()) {
             Err(Unjudged::Refused(reason)) if reason == BAD_PARAMS => {
                 let again = call_within(core, "model.call", params.clone(), wait());

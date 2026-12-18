@@ -126,6 +126,7 @@ fn a_closed_bench_takes_nothing() {
         weighed: weighed(&referee, false),
         persona: None,
         model: None,
+        effort: None,
     };
     assert_eq!(bench.submit(job), Submit::Rejected);
     assert_eq!(bench.probe().workers(), 0);

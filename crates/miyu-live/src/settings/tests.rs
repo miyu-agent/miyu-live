@@ -45,6 +45,7 @@ fn defaults_and_bad_types() {
             persona: true,
             named: true,
             model: None,
+            effort: None,
         },
         "the model decides, with the persona, named lines are judged too (LV-49), following the Miyu model"
     );

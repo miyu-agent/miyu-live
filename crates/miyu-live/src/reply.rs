@@ -54,6 +54,9 @@ pub struct Rules {
     /// 判断用的模型（施工 LV-49 乙，设置 `judge.model`）：`<供应商>/<模型>` 或 `@<池>`，照原样交给 `model.call` 的 `model`；
     /// 没选的是 `None`，照 Miyu 的设置走旁路请求 `judge`。
     pub model: Option<String>,
+    /// 判断时的思考程度（施工 LV-50，设置 `judge.effort`）：所选模型自己的一档的名字，原样交给 `model.call` 的 `effort`；没设的是
+    /// `None`，不交（跟随模型的设置）。清单的出厂值是 `off`。
+    pub effort: Option<String>,
 }
 
 impl Default for Rules {
@@ -63,6 +66,7 @@ impl Default for Rules {
             persona: true,
             named: true,
             model: None,
+            effort: None,
         }
     }
 }
@@ -75,7 +79,7 @@ pub fn pushed(stage: &Stage, core: &Core, changed: &Map<String, Value>) {
 }
 
 /// `status` 里接弹幕的那几句和 JSON 的 `reply`：「接弹幕：由模型判断」或者「接弹幕：都接」；由模型判断的，后面另起一句说判断
-/// 用的模型（没选的是「跟随 Miyu 的设置」，施工 LV-49 乙）。选了模型的 JSON 带 `model`；那个模型用不了（`gone`：模型和核心回
+/// 用的模型（没选的是「跟随 Miyu 的设置」，施工 LV-49 乙）和思考程度（没设的是「跟随模型的设置」，施工 LV-50）。选了模型的 JSON 带 `model`；那个模型用不了（`gone`：模型和核心回
 /// 的码）的另起一句说明、JSON 带 `model_unavailable`。
 #[must_use]
 pub fn status(
@@ -87,13 +91,18 @@ pub fn status(
     if let Some(model) = &rules.model {
         fields["model"] = model.clone().into();
     }
+    if let Some(effort) = &rules.effort {
+        fields["effort"] = effort.clone().into();
+    }
     let mut said = Vec::new();
     match rules.judge {
         Judge::Model => {
             let follow = say(language, Say::JudgeModelFollow, &[]);
             let model = rules.model.as_deref().unwrap_or(&follow);
+            let follow = say(language, Say::JudgeEffortFollow, &[]);
+            let effort = rules.effort.as_deref().unwrap_or(&follow);
             said.push(say(language, Say::ReplyModel, &[]));
-            said.push(say(language, Say::JudgeModel, &[model]));
+            said.push(say(language, Say::JudgeModel, &[model, effort]));
         }
         Judge::All => said.push(say(language, Say::ReplyAll, &[])),
     }

@@ -53,6 +53,8 @@ pub struct Job {
     pub persona: Option<String>,
     /// 判断用的模型（设置 `judge.model`，施工 LV-49 乙）：选了的交给 `model.call` 的 `model`，没选的是 `None`（走旁路请求）。
     pub model: Option<String>,
+    /// 思考程度（设置 `judge.effort`，施工 LV-50）：原样交给 `model.call` 的 `effort`；`None` 不交。
+    pub effort: Option<String>,
 }
 
 /// 判完的一条：序号、成立了的条件、结论、是第几批问判官的线程问的。
@@ -242,6 +244,7 @@ impl Worker {
                 session: &self.session,
                 persona: job.persona.as_deref(),
                 model: job.model.as_deref(),
+                effort: job.effort.as_deref(),
             };
             let judged = catch_unwind(AssertUnwindSafe(|| {
                 #[cfg(test)]

@@ -18,10 +18,10 @@ const MANIFEST: &str = concat!(
     "/../../package/live/package.toml"
 );
 
-/// 十二项（施工 LV-44 戊加了字幕的宽度，LV-49 乙加了判断用的模型）：键（前缀后面的）、类型、默认值（清单里原样的写法，不写的是 `None`）、中文名字。施工 LV-35 丙的表把判断时的
+/// 十三项（施工 LV-44 戊加了字幕的宽度，LV-49 乙加了判断用的模型，LV-50 加了思考程度）：键（前缀后面的）、类型、默认值（清单里原样的写法，不写的是 `None`）、中文名字。施工 LV-35 丙的表把判断时的
 /// 两项写成 `reply.persona`、`reply.named`；核心的 `shown_when` 只能挂在节上、不能指向这一节里面的项，所以它们单独一节
 /// `judge`（交回里写明了这一处和施工单不一样）。
-const ITEMS: [(&str, &str, Option<&str>, &str); 12] = [
+const ITEMS: [(&str, &str, Option<&str>, &str); 13] = [
     ("room", "text", None, "直播间号"),
     (
         "reply.judge",
@@ -38,6 +38,7 @@ const ITEMS: [(&str, &str, Option<&str>, &str); 12] = [
         "点名叫它的弹幕也先判断",
     ),
     ("judge.model", "model", None, "判断用的模型"),
+    ("judge.effort", "effort", Some("\"off\""), "思考程度"),
     (
         "chat.thank_from",
         "number",
@@ -202,7 +203,7 @@ fn the_settings_are_the_eleven_items_in_five_sections() {
         );
     }
     assert_eq!(heads, want);
-    assert_eq!(heads.len(), 17);
+    assert_eq!(heads.len(), 18);
     assert!(
         heads.iter().all(|head| !head.starts_with("pace")),
         "{heads:?}"
@@ -272,6 +273,7 @@ fn every_item_in_the_manifest_is_read() {
         ("judge.persona", json!(false)),
         ("judge.named", json!(false)),
         ("judge.model", json!("sample-provider/sample-model")),
+        ("judge.effort", json!("high")),
         ("chat.thank_from", json!(2.5)),
         ("chat.banned", json!(["坏词"])),
         ("session.persona", json!("p1")),

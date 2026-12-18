@@ -14,10 +14,10 @@ You need the following before you use the live package:
 
 | What | Notes |
 |---|---|
-| Voice assistant (`voice-assistant`) | The live package speaks through the voice assistant's conversation engine and needs version 0.1.7 or newer. Installing the live package from the package source also installs the voice assistant, together with the voice input and read-aloud packages it depends on. |
+| Voice assistant (`voice-assistant`) | The live package speaks through the voice assistant's conversation engine and needs version 0.1.8 or newer. Installing the live package from the package source also installs the voice assistant, together with the voice input and read-aloud packages it depends on. |
 | A read-aloud engine | The AI's answers are read aloud by the read-aloud package (`say`), so set up its engine in the read-aloud settings first. |
 | A microphone | Optional. You only need one if the AI should hear you speak. |
-| Miyu 2026.12.1-rc.1 or newer | Older versions of Miyu cannot read the live package's manifest. |
+| Miyu 2026.12.3 or newer | Older versions of Miyu cannot read the live package's manifest. |
 
 ## Install and first use
 
@@ -61,6 +61,8 @@ The live package adds the `miyu live` command:
 | `miyu live login` | Logs in to the live platform by scanning a QR code. |
 | `miyu live logout` | Logs out and deletes the stored login. |
 
+To make the AI stop talking at once without leaving the room, run the voice assistant's `miyu listen stop`: the AI stops what it is saying and does not answer ordinary chat for the next 30 seconds, while the connection to the room and the live session stay as they are. You can bind this command to a shortcut.
+
 ## Settings
 
 These are all the settings of the live package. You can change each one under `Packages` → `Live` in the settings, or with `miyu config set <key> <value>`:
@@ -73,6 +75,7 @@ These are all the settings of the live package. You can change each one under `P
 | Use the persona when deciding | `live.judge.persona` | on | Also gives the live session's persona to the deciding model, so it decides in that persona's temper. |
 | Also check chat that calls it by name | `live.judge.named` | on | When on, chat that calls the AI by name is also checked by the deciding model first; when off, it is answered directly. |
 | Model for deciding | `live.judge.model` | not chosen | When not chosen, follows the Miyu settings and takes a model from the lite pool, or the live session's model when the pool is empty. A chosen model is always used; if it is unavailable, chat counts as undecided instead of switching models. |
+| Thinking effort | `live.judge.effort` | `off` | How much the deciding model thinks. The levels are the chosen model's own, and the settings page lists them for the model chosen in `Model for deciding`. No thinking (`off`) is fastest; higher levels may take longer than the 10-second limit for one decision, and chat that runs out of time counts as undecided. When it is not set, the model's own setting is used. |
 | Thank gifts from (yuan) | `live.chat.thank_from` | 1.0 | When gifts from one viewer add up to this amount, the AI thanks that viewer by name; smaller amounts are summed up together. |
 | Banned words | `live.chat.banned` | empty | See "How chat is handled" below. At most 2000 words, each up to 64 characters. |
 | Characters per subtitle line | `live.subtitle.width` | 20 | Up to this many Chinese characters per line in the subtitle files (two letters count as one); the rest wraps. 0 means no wrapping. |
@@ -80,7 +83,7 @@ These are all the settings of the live package. You can change each one under `P
 | Preset | `live.session.preset` | not chosen | The preset used when the live session is created; the default preset when not chosen. |
 | Sandbox | `live.session.sandbox` | off | See "Permissions" below. |
 
-The three items in the `When the model decides` section only appear when `Whether to answer a chat message` is set to `The model decides`. The room number, the sandbox, the items about answering and deciding, the chat handled per minute and the subtitle width take effect as soon as you change them; the gift amount for thanks and the banned words take effect the next time the room is connected; the persona and the preset are used when the live session is created.
+The four items in the `When the model decides` section only appear when `Whether to answer a chat message` is set to `The model decides`. The room number, the sandbox, the items about answering and deciding, the chat handled per minute and the subtitle width take effect as soon as you change them; the gift amount for thanks and the banned words take effect the next time the room is connected; the persona and the preset are used when the live session is created.
 
 ## Permissions
 
@@ -110,6 +113,18 @@ The chat that is picked, including the viewers' nicknames and messages, is sent 
 What you say is heard by the voice assistant. Whichever way of listening the voice assistant is set to, it keeps listening during the stream and goes back to your setting after the stream. Chat that you send in the room yourself is taken as said by the streamer.
 
 If you want the AI to tell who is speaking, register voices in the voice assistant's `People`: in the web interface, open `People` under Settings → Package backstage → Voice assistant, or run `miyu listen enroll <name>`. See the voice repository's documentation for details.
+
+## Long tasks
+
+While a turn of the AI is using tools, nothing is said on the stream until that turn ends. So the AI usually hands work that takes a while to a subagent in the background and goes on talking with you and the viewers. When the subagent is done, its report is sent back to the live session, and the AI then tells you the result.
+
+Whether the AI can send out subagents depends on the following:
+
+- The AI can send out subagents only if the live session was created while the sandbox was off. The live package's sandbox is off by default, so a live session created with the defaults can; if the sandbox was on when the live session was created and you turn it off later, that session still cannot.
+- While the sandbox is on, a turn started by a viewer's chat cannot send out subagents or message them; a turn in which you ask the AI directly at the microphone can.
+- The preset that the live session uses needs the subagent package `base-subagent` turned on. If the preset has `Background` (`base-jobs`) turned off, the AI waits in place for the subagent's report after sending it out, and nothing is said on the stream during that time either. The shipped presets `Everything` and `Development` have both packages turned on.
+
+> For how to see and stop subagents, see the "Letting the AI work on its own" page of the Miyu documentation.
 
 ## Subtitles
 

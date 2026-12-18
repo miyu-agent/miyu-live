@@ -3,11 +3,13 @@
 # （总线上的 conversation，提供它的包写在下面的 [depends]），引擎听主播说话、决定什么时候开口。
 
 [package]
-version = "0.1.0"
-# 最低核心（施工 LV-58 逐项查过）：清单里最晚加进核心的写法是 [connection] 的 owner、sessions（核心 VL-1），第一个读得懂
-# 它们的发布是 2026.12.1-rc.1。别的写法（model、persona、preset 类型，节和 shown_when，slider，能力 sessions.drive，
-# [[side]]，[[purpose]]，[export] 的 provides，[depends] 的版本下限，upstream）都在更早的发布里。
-miyu = "2026.12.1-rc.1"
+version = "0.1.1"
+# 最低核心（施工 LV-61 丙）：judge.effort 用了 type = "effort"（施工 LV-50），要带 PC-5 的核心，没有它的核心读不懂这份清单、
+# 包装不上；造的时候关掉了沙盒的直播会话里 AI 能派子代理（核心 VL-4），直播的说明第七版讲的就是它。两样都随 2026.12.3 发布。
+# 施工 LV-58 逐项查过的别的写法（[connection] 的 owner、sessions 是核心 VL-1，2026.12.1-rc.1；model、persona、preset 类型，
+# 节和 shown_when，slider，能力 sessions.drive，[[side]]，[[purpose]]，[export] 的 provides，[depends] 的版本下限，upstream）
+# 都在更早的发布里。
+miyu = "2026.12.3"
 targets = ["linux-x86_64", "macos-aarch64", "windows-x86_64"]
 protocol = [1, 1]
 name = { en = "Live", zh = "直播", ja = "ライブ配信" }
@@ -46,10 +48,11 @@ owner = "live:owner"
 provides = ["stage"]
 methods = ["stage.event"]
 
-# 对话引擎（施工 LV-58）：总线上的 conversation 由语音助手提供，0.1.7 起是并进语音助手的新引擎（语音仓库施工 LV-55）。
+# 对话引擎（施工 LV-58）：总线上的 conversation 由语音助手提供，0.1.7 起是并进语音助手的新引擎（语音仓库施工 LV-55），
+# 0.1.8 起所有的轮都在直播会话上一个接一个地写、不再自己分叉支线（语音仓库施工 LV-60，施工 LV-61 跟着改了下限）。
 # 从软件源装直播包时核心照这个下限一起装上它；写法见核心 docs/zh/dev/manifest.md 的 [depends]。
 [depends]
-packages = ["voice-assistant>=0.1.7"]
+packages = ["voice-assistant>=0.1.8"]
 
 # 判官（施工 LV-31）：对话以外调模型的旁路请求，照档位从轻量模型池取，池空了退到直播会话的模型；用量里这个用途叫「判官」。
 # 都不用另声明能力（核心 docs/zh/dev/manifest.md）。
@@ -133,6 +136,18 @@ layers = ["system"]
 applies = "now"
 name = { en = "Model for deciding", zh = "判断用的模型", ja = "判断に使うモデル" }
 description = { en = "When not chosen, follows the Miyu settings and takes a model from the lite pool. A chosen model is always used; if it is unavailable, chat counts as undecided instead of switching models.", zh = "不选时照 Miyu 的设置，从轻量模型池取（「判断要不要接弹幕」这个旁路请求）。选了哪个就用哪个；它用不了时，弹幕照判不了处理，不换别的模型。", ja = "選ばないときは Miyu の設定に従い、軽量モデルのプールから取ります。選んだモデルは常にそれを使い、使えないときはほかのモデルに替えず、判断できなかったものとして扱います。" }
+
+# 判断时的思考程度（施工 LV-50）：核心 PC-5 的 type = "effort"，跟着 judge.model 那一项；设置页照所选模型在模型目录里的档位画
+# 下拉，存的是一档的名字，原样交给 model.call 的 effort。出厂 off（关掉思考，判一次 2 秒左右）；模型没有这一档时核心照模型的
+# 配置发、不报错。
+[settings.judge.effort]
+type = "effort"
+model = "judge.model"
+default = "off"
+layers = ["system"]
+applies = "now"
+name = { en = "Thinking effort", zh = "思考程度", ja = "思考の程度" }
+description = { en = "How much the deciding model thinks. The levels are the chosen model's own; no thinking is fastest, and high levels may pass the 10 s limit, which counts as undecided.", zh = "判断用的模型思考多少。档位是所选模型自己的；不思考最快，思考得多的档位判一次可能超过 10 秒的时限，超时的弹幕照判不了处理。", ja = "判断用モデルの思考の程度です。段階は選んだモデル自身のものです。思考なしが最も速く、多く考える段階は 10 秒の制限を超えることがあり、超えたコメントは判断できなかったものとして扱います。" }
 
 [settings.chat]
 name = { en = "Gifts and banned words", zh = "礼物和禁词", ja = "ギフトと禁止ワード" }

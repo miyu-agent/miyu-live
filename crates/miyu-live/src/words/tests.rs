@@ -134,16 +134,41 @@ fn digests_are_written_as_the_order_says() {
     assert_eq!(digest(&nameless), "(small gifts; 3 viewers in total)");
 }
 
-/// 固定的字和施工单的引文一字不差（施工单和代码同一个提交，改一边这里就红）：直播的说明照 LV-32（第六版，整段
-/// 换过，引文是那一节唯一的 `text` 代码块），工具的说明照 LV-10 第三节丙。
+/// 施工单 `order` 里 `heading` 那一节（到下一个标题为止）唯一的 `text` 代码块。
+fn text_block<'a>(order: &'a str, heading: &str) -> &'a str {
+    let start = order.find(&format!("\n{heading}\n")).unwrap() + heading.len() + 2;
+    let section = &order[start..];
+    let section = &section[..section.find("\n#").unwrap_or(section.len())];
+    let blocks: Vec<&str> = section
+        .split("\n```text\n")
+        .skip(1)
+        .map(|rest| &rest[..rest.find("\n```\n").unwrap()])
+        .collect();
+    assert_eq!(blocks.len(), 1, "{heading}");
+    blocks[0]
+}
+
+/// 固定的字和施工单的引文一字不差（施工单和代码同一个提交，改一边这里就红）。直播的说明是第七版（施工 LV-61）：和
+/// LV-61「第七版全文」那一节唯一的 `text` 代码块相同；把 LV-61 甲那一节唯一的 `text` 代码块（加的三句）连同前面的一个
+/// 空格去掉，和 LV-32（第六版）「改什么」那一节唯一的 `text` 代码块相同，三句紧接在第四句后面。工具的说明照 LV-10 第三节丙。
 #[test]
 fn the_fixed_texts_are_verbatim_from_the_order() {
     let lv10 = include_str!("../../../../docs/construction/LV-10-直播包.md");
     let lv32 = include_str!("../../../../docs/construction/LV-32-直播说明第六版.md");
-    assert!(
-        lv32.contains(&format!("\n```text\n{INTRO}\n```\n")),
-        "INTRO"
+    let lv61 = include_str!(
+        "../../../../docs/construction/LV-61-长的活交给后台的子代理、思考程度并进来.md"
     );
+    assert_eq!(INTRO, text_block(lv61, "## 第七版全文"), "INTRO");
+    let sixth = text_block(lv32, "## 改什么");
+    let three = text_block(lv61, "### 甲、直播的说明第七版");
+    let fourth = "wait until it ends.";
+    let at = sixth.find(fourth).unwrap() + fourth.len();
+    assert_eq!(
+        INTRO,
+        format!("{} {three}{}", &sixth[..at], &sixth[at..]),
+        "the sixth version with the three sentences after the fourth"
+    );
+    assert_eq!(INTRO.replacen(&format!(" {three}"), "", 1), sixth);
     assert!(lv10.contains(&format!("\n> {LOGIN_TOOL}\n")), "LOGIN_TOOL");
-    assert_eq!(INTRO.len(), 1963);
+    assert_eq!(INTRO.len(), 2335);
 }

@@ -17,11 +17,12 @@ const NOW: u64 = 1_700_000_100_000;
 /// 五维都是 7、该接。
 const YES: &str = r#"{"relevance": 7, "willingness": 7, "social": 7, "timing": 7, "continuity": 7, "should_reply": true, "to_bot": false, "substance": true, "severity": 0, "reason": "观众在问问题"}"#;
 
-/// 直播会话 `s1`、人格 `p1`、没有指定模型。
+/// 直播会话 `s1`、人格 `p1`、没有指定模型、思考程度是出厂的 `off`。
 const CALL: Call<'static> = Call {
     session: "s1",
     persona: Some("p1"),
     model: None,
+    effort: Some("off"),
 };
 
 fn weighed(referee: &Referee, named: bool) -> Weighed {
@@ -155,6 +156,29 @@ fn a_chosen_model_replaces_the_side_request() {
     assert_eq!(asked[0]["effort"], "off");
     assert!(asked[0].get("side").is_none());
     assert!(asked[0].get("session").is_none());
+}
+
+/// 思考程度照设置原样交（施工 LV-50）：别的档位的名字原样写进 `effort`；没设的（跟随模型的设置）不写这一格。
+#[test]
+fn the_effort_is_the_setting_and_unset_is_left_out() {
+    let referee = Referee::load().unwrap();
+    let (core, client) = core_answering(YES);
+    let high = Call {
+        effort: Some("high"),
+        ..CALL
+    };
+    referee.judge(&client, &high, &weighed(&referee, false));
+    let follow = Call {
+        effort: None,
+        ..CALL
+    };
+    let outcome = referee.judge(&client, &follow, &weighed(&referee, false));
+    assert!(outcome.speak);
+    let asked = sent(&core, "model.call");
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0]["effort"], "high");
+    assert!(asked[1].get("effort").is_none(), "{}", asked[1]);
+    assert_eq!(asked[1]["side"], "judge");
 }
 
 /// 核心不认 `effort`（回 `bad_params`）：去掉它再问一次，这一次判成了；下一次直接不带。

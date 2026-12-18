@@ -3,12 +3,16 @@
 
 use super::{manifest, quoted};
 
-/// 最低核心版本（施工 LV-58 甲的查证表）：清单里最晚加进核心的写法是 `[connection]` 的 `owner`、`sessions`（核心
-/// VL-1），第一个包含它的发布标签是 `v2026.12.1-rc.1`。
-const MIYU: &str = "2026.12.1-rc.1";
+/// 最低核心版本（施工 LV-61 丙）：`judge.effort` 的 `type = "effort"`（核心 PC-5）和场所会话里的 `subagent`（核心 VL-4）
+/// 都随 2026.12.3 发布。施工 LV-58 甲查过的别的写法最晚的是 `[connection]` 的 `owner`、`sessions`（核心 VL-1，
+/// `v2026.12.1-rc.1`）。
+const MIYU: &str = "2026.12.3";
 
-/// 依赖：总线上的 `conversation` 由语音助手提供，0.1.7 起是新引擎。
-const DEPENDS: &str = r#"["voice-assistant>=0.1.7"]"#;
+/// 这一版（施工 LV-61 丙）。
+const VERSION: &str = "0.1.1";
+
+/// 依赖：总线上的 `conversation` 由语音助手提供，0.1.8 起只在主线上写（语音仓库施工 LV-60）。
+const DEPENDS: &str = r#"["voice-assistant>=0.1.8"]"#;
 
 /// 源码仓库。
 const UPSTREAM: &str = "https://github.com/miyu-agent/miyu-live";
@@ -26,7 +30,7 @@ fn the_manifest_is_ready_for_release() {
     };
     let package = table("package");
     assert_eq!(package.get("miyu"), Some(quoted(MIYU).as_str()));
-    assert_eq!(package.get("version"), Some("\"0.1.0\""));
+    assert_eq!(package.get("version"), Some(quoted(VERSION).as_str()));
     assert_eq!(package.get("upstream"), Some(quoted(UPSTREAM).as_str()));
     assert_eq!(package.zh("name"), "直播");
     let command = table("command");

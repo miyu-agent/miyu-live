@@ -11,8 +11,12 @@ use crate::judge::Referee;
 use crate::lines::{Entry, Kind};
 use crate::reply::{Judge, Rules};
 
+/// 由模型判断，思考程度是清单的出厂值 `off`（真核心交来的配置里有它）。
 fn model() -> Rules {
-    Rules::default()
+    Rules {
+        effort: Some("off".to_string()),
+        ..Rules::default()
+    }
 }
 
 /// 由模型判断：普通弹幕记进会话以后问判官，`model.call` 的用途、旁路、会话、`effort` 照 LV-31，人格照规矩带；回要接的

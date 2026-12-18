@@ -322,6 +322,7 @@ impl Desk {
             weighed: weighed.clone(),
             persona,
             model: self.rules.model.clone(),
+            effort: self.rules.effort.clone(),
         };
         let submitted = self.bench.submit(job);
         if let Submit::Bumped(late) = submitted {

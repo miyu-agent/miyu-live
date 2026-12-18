@@ -61,7 +61,8 @@ usage: miyu live on [ROOM]   connect now (to ROOM, or to the room in the setting
        miyu live off         stop, and stay stopped until miyu live on
        miyu live status      the room, the connection, the login, the subtitle files
        miyu live login       log in by scanning a QR code
-       miyu live logout      forget the login";
+       miyu live logout      forget the login
+to make the AI stop talking without leaving the room: miyu listen stop";
 
 /// `miyu live login` 多久问一次、最多等多久。
 const LOGIN_POLL: Duration = Duration::from_secs(2);
