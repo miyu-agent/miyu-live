@@ -17,7 +17,7 @@ You need the following before you use the live package:
 | Voice assistant (`voice-assistant`) | The live package speaks through the voice assistant's conversation engine and needs version 0.1.8 or newer. Installing the live package from the package source also installs the voice assistant, together with the voice input and read-aloud packages it depends on. |
 | A read-aloud engine | The AI's answers are read aloud by the read-aloud package (`say`), so set up its engine in the read-aloud settings first. |
 | A microphone | Optional. You only need one if the AI should hear you speak. |
-| Miyu 2026.12.3 or newer | Older versions of Miyu cannot read the live package's manifest. |
+| Miyu 2026.12.4 or newer | Older versions of Miyu cannot read the live package's manifest. |
 
 ## Install and first use
 

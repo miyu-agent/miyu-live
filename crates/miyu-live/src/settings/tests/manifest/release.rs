@@ -4,9 +4,9 @@
 use super::{manifest, quoted};
 
 /// 最低核心版本（施工 LV-61 丙）：`judge.effort` 的 `type = "effort"`（核心 PC-5）和场所会话里的 `subagent`（核心 VL-4）
-/// 都随 2026.12.3 发布。施工 LV-58 甲查过的别的写法最晚的是 `[connection]` 的 `owner`、`sessions`（核心 VL-1，
+/// 都随 2026.12.3 发布；写 2026.12.4 是因为它修了自带界面升级的缺陷（核心的维护者建议）。施工 LV-58 甲查过的别的写法最晚的是 `[connection]` 的 `owner`、`sessions`（核心 VL-1，
 /// `v2026.12.1-rc.1`）。
-const MIYU: &str = "2026.12.3";
+const MIYU: &str = "2026.12.4";
 
 /// 这一版（施工 LV-61 丙）。
 const VERSION: &str = "0.1.1";

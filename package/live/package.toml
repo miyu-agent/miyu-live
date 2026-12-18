@@ -5,11 +5,11 @@
 [package]
 version = "0.1.1"
 # 最低核心（施工 LV-61 丙）：judge.effort 用了 type = "effort"（施工 LV-50），要带 PC-5 的核心，没有它的核心读不懂这份清单、
-# 包装不上；造的时候关掉了沙盒的直播会话里 AI 能派子代理（核心 VL-4），直播的说明第七版讲的就是它。两样都随 2026.12.3 发布。
+# 包装不上；造的时候关掉了沙盒的直播会话里 AI 能派子代理（核心 VL-4），直播的说明第七版讲的就是它。两样都随 2026.12.3 发布；写 2026.12.4 是因为它修了自带界面升级的缺陷。
 # 施工 LV-58 逐项查过的别的写法（[connection] 的 owner、sessions 是核心 VL-1，2026.12.1-rc.1；model、persona、preset 类型，
 # 节和 shown_when，slider，能力 sessions.drive，[[side]]，[[purpose]]，[export] 的 provides，[depends] 的版本下限，upstream）
 # 都在更早的发布里。
-miyu = "2026.12.3"
+miyu = "2026.12.4"
 targets = ["linux-x86_64", "macos-aarch64", "windows-x86_64"]
 protocol = [1, 1]
 name = { en = "Live", zh = "直播", ja = "ライブ配信" }
