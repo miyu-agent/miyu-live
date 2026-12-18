@@ -12,7 +12,7 @@ version = "0.1.1"
 miyu = "2026.12.4"
 targets = ["linux-x86_64", "macos-aarch64", "windows-x86_64"]
 protocol = [1, 1]
-name = { en = "Live", zh = "直播", ja = "ライブ配信" }
+name = { en = "AI on Bilibili Live", zh = "AI 在 B 站直播", ja = "AI の Bilibili 配信" }
 summary = { en = "Brings a live room's chat and gifts into a session that the conversation engine speaks in", zh = "把直播间的弹幕和礼物记进一个会话，由对话引擎在直播里开口回答", ja = "配信ルームのコメントとギフトをセッションに取り込み、会話エンジンが配信中に話します" }
 upstream = "https://github.com/miyu-agent/miyu-live"
 icon = "radio"

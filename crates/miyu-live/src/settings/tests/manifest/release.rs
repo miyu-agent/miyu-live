@@ -32,7 +32,7 @@ fn the_manifest_is_ready_for_release() {
     assert_eq!(package.get("miyu"), Some(quoted(MIYU).as_str()));
     assert_eq!(package.get("version"), Some(quoted(VERSION).as_str()));
     assert_eq!(package.get("upstream"), Some(quoted(UPSTREAM).as_str()));
-    assert_eq!(package.zh("name"), "直播");
+    assert_eq!(package.zh("name"), "AI 在 B 站直播");
     let command = table("command");
     assert_eq!(command.zh("about"), "把直播间接进对话");
     for (head, key) in [
