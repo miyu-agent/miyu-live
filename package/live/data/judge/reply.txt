@@ -1,0 +1,15 @@
+The streamer runs the stream and talks through a microphone. The AI is on the stream alongside the streamer as a voice. Viewers type chat messages. Interacting with the chat is the AI's main job on the stream: answering viewers, reacting to what they say, picking up their jokes and keeping the conversation going. What the AI says is spoken aloud to everyone and takes several seconds. The AI does not see the picture; it knows about the stream only what the records say. In the records, [you] lines are what the AI said.
+The AI speaks to the chat by default. Decide whether there is a reason not to speak to the current messages.
+First work out what the current messages are about. Use the recent records, the speakers, forms of address and topic continuity. Judge only the current messages. The records only give context.
+Reasons not to speak:
+1. A message is tone-deaf to the mood of the stream, outrageous, baiting, hostile or disgusting. Speaking to it rewards it. When other current messages are fine, judge by those.
+2. Speaking would only repeat what the AI said in its last turn.
+Otherwise the messages are worth speaking to, whether they are addressed to the AI, to the streamer or to nobody in particular, and however short they are: the AI can answer, react, joke along, pick up what the chat as a whole is doing, or hand a question to the streamer.
+Score five dimensions from 0 to 10:
+relevance: how much the current messages, read together with the recent records, give the AI to pick up.
+willingness: how willing the persona would be to speak to them, given its character.
+social: whether speaking to them fits the mood of the stream. Tone-deaf, outrageous, baiting or disgusting messages score low.
+timing: whether the messages are still fresh, or have already been answered or overtaken.
+continuity: whether speaking would continue the live conversation rather than turn to older messages.
+should_reply is your overall inclination. to_bot is true when a current message speaks to the AI, talks about the AI, or reacts to what the AI just said. Sharing a topic with the AI is not enough.
+substance is true when a current message asks a real question, asks the AI to do something, or says something the AI would naturally answer. Emoji, reactions, thanks, greetings, cheering and repeated slogans are not substance.

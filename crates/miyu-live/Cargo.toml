@@ -1,0 +1,28 @@
+[package]
+name = "miyu-live"
+description = "直播包（施工 LV-10）：把直播间的弹幕和礼物筛过以后记进一个会话，把这个会话交给对话引擎；命令 miyu live。"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "miyu-live"
+path = "src/main.rs"
+
+[dependencies]
+miyu-ext.workspace = true
+serde_json.workspace = true
+live-event.workspace = true
+live-bili.workspace = true
+live-sieve.workspace = true
+# 群聊内核（施工 LV-31，AGENTS.md 第 1 条的例外）：回复判断的条件、判官的请求和回答、算分和 im 用同一个库。git 依赖，钉
+# miyu-im 的提交；它钉的核心提交带来 miyu-kernel、miyu-config。
+miyu-chat = { git = "https://github.com/miyu-agent/miyu-im", rev = "ba71d0cb3ba4a0c9bbaa51cc0c39a5685071fe1b" }
+# 拼 miyu-chat 要的编号、序号、时刻要内核的类型：照 miyu-chat 钉的同一个核心提交（miyu-im 仓库根的 Cargo.toml），
+# cargo 认成同一个包，不会链接两份。
+miyu-kernel = { git = "https://github.com/miyu-agent/miyu", rev = "aa8888536674dc5080f8fb8fea61984060213369" }
+
+[lints]
+workspace = true

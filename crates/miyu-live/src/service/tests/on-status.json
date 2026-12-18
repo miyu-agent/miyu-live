@@ -1,0 +1,165 @@
+[
+  {
+    "auto": "on",
+    "budget": 6,
+    "link": "connecting",
+    "log": "<dir>/events.jsonl",
+    "login": "logged_in",
+    "on": true,
+    "room": 90001,
+    "sandbox": false,
+    "session": "s1",
+    "subtitle_page": "<dir>/subtitle.html",
+    "subtitles": {
+      "ai": "<dir>/subtitle-ai.txt",
+      "heard": "<dir>/subtitle-heard.txt"
+    },
+    "tally": {
+      "dropped": 0,
+      "rescened": 0,
+      "send_failed": 0,
+      "stale": 0,
+      "write_failed": 0,
+      "written": 0
+    },
+    "reply": {
+      "judge": "model"
+    },
+    "text": [
+      "直播开着：直播间 90001，会话 s1",
+      "连接：正在连",
+      "登录了：样本主播",
+      "记进会话 0 条；记不进 0 条；告诉引擎失败 0 条；排满丢掉 0 条",
+      "连接交来：弹幕 0、礼物 0、醒目留言 0、上舰 0、进场 0、关注 0、分享 0、别的 0",
+      "给 AI 看的行：付费 0、点名 0、普通 0；摘要：刷屏 0、小礼物 0；没念的句子 0",
+      "筛子丢掉：禁词 0、表情 0、空的 0、刷屏合并 0、候选池满 0、等太久 0",
+      "判断 0 次，其中要接 0 次；等判断太久没用上 0 条；引擎排满没交出去 0 条",
+      "沙盒：关着。每一轮都按会话的权限级别运行，观众的一条弹幕引起的轮也能在这台电脑上读写文件、执行命令",
+      "接弹幕：由模型判断",
+      "判断用的模型：跟随 Miyu 的设置",
+      "每分钟处理的弹幕：6 条",
+      "AI 的字幕：<dir>/subtitle-ai.txt",
+      "听到的字幕：<dir>/subtitle-heard.txt",
+      "字幕网页（给 OBS 的浏览器来源用）：<dir>/subtitle.html",
+      "后台日志：<dir>/events.jsonl"
+    ],
+    "traffic": {
+      "digests": {
+        "echo": 0,
+        "small_gifts": 0
+      },
+      "dropped": {
+        "banned": 0,
+        "echo": 0,
+        "emoticon": 0,
+        "empty": 0,
+        "pool_expired": 0,
+        "pool_full": 0
+      },
+      "accepted": 0,
+      "busy": 0,
+      "judged": 0,
+      "late": 0,
+      "in": {
+        "chats": 0,
+        "enters": 0,
+        "follows": 0,
+        "gifts": 0,
+        "memberships": 0,
+        "other": 0,
+        "shares": 0,
+        "super_chats": 0
+      },
+      "lines": {
+        "named": 0,
+        "paid": 0,
+        "plain": 0
+      },
+      "withheld": 0
+    },
+    "user": "样本主播",
+    "venue": "live:90001"
+  },
+  {
+    "credentials": "unreadable",
+    "auto": "on",
+    "budget": 6,
+    "link": "connecting",
+    "log": "<dir>/events.jsonl",
+    "login": "anonymous",
+    "on": true,
+    "room": 90001,
+    "sandbox": false,
+    "session": "s1",
+    "subtitle_page": "<dir>/subtitle.html",
+    "subtitles": {
+      "ai": "<dir>/subtitle-ai.txt",
+      "heard": "<dir>/subtitle-heard.txt"
+    },
+    "tally": {
+      "dropped": 0,
+      "rescened": 0,
+      "send_failed": 0,
+      "stale": 0,
+      "write_failed": 0,
+      "written": 0
+    },
+    "reply": {
+      "judge": "model"
+    },
+    "text": [
+      "直播开着：直播间 90001，会话 s1",
+      "连接：正在连",
+      "没有登录，看不到观众的名字",
+      "记进会话 0 条；记不进 0 条；告诉引擎失败 0 条；排满丢掉 0 条",
+      "连接交来：弹幕 0、礼物 0、醒目留言 0、上舰 0、进场 0、关注 0、分享 0、别的 0",
+      "给 AI 看的行：付费 0、点名 0、普通 0；摘要：刷屏 0、小礼物 0；没念的句子 0",
+      "筛子丢掉：禁词 0、表情 0、空的 0、刷屏合并 0、候选池满 0、等太久 0",
+      "判断 0 次，其中要接 0 次；等判断太久没用上 0 条；引擎排满没交出去 0 条",
+      "沙盒：关着。每一轮都按会话的权限级别运行，观众的一条弹幕引起的轮也能在这台电脑上读写文件、执行命令",
+      "接弹幕：由模型判断",
+      "判断用的模型：跟随 Miyu 的设置",
+      "每分钟处理的弹幕：6 条",
+      "登录凭据文件读不出或者格式不对，当作没有登录；可以运行 miyu live login 重新登录。",
+      "AI 的字幕：<dir>/subtitle-ai.txt",
+      "听到的字幕：<dir>/subtitle-heard.txt",
+      "字幕网页（给 OBS 的浏览器来源用）：<dir>/subtitle.html",
+      "后台日志：<dir>/events.jsonl"
+    ],
+    "traffic": {
+      "digests": {
+        "echo": 0,
+        "small_gifts": 0
+      },
+      "dropped": {
+        "banned": 0,
+        "echo": 0,
+        "emoticon": 0,
+        "empty": 0,
+        "pool_expired": 0,
+        "pool_full": 0
+      },
+      "accepted": 0,
+      "busy": 0,
+      "judged": 0,
+      "late": 0,
+      "in": {
+        "chats": 0,
+        "enters": 0,
+        "follows": 0,
+        "gifts": 0,
+        "memberships": 0,
+        "other": 0,
+        "shares": 0,
+        "super_chats": 0
+      },
+      "lines": {
+        "named": 0,
+        "paid": 0,
+        "plain": 0
+      },
+      "withheld": 0
+    },
+    "venue": "live:90001"
+  }
+]

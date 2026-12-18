@@ -1,0 +1,239 @@
+//! 调核心、调对话引擎的几件事（施工 LV-10 第三节乙的 1～3 步和关场景），`on`、`off` 和记行的那一头共用。
+//!
+//! 和对话引擎之间照总线约定（语音仓库 LV-9 第二节）：`bus.call` 名字 `conversation` 的 `scene`、`write`。引擎的错误码
+//! 经核心转成 `method_failed`，原来的码在 `data.code` 里（`docs/zh/reference/bus.md`）。
+
+use std::path::Path;
+
+use miyu_ext::{Core, CoreError};
+use serde_json::{Value, json};
+
+use crate::intro;
+use crate::lines::OWNER;
+use crate::settings::Settings;
+use crate::standing::Standing;
+
+/// 对话引擎在总线上的名字。
+pub const ENGINE: &str = "conversation";
+/// 这个包在总线上提供的名字：引擎把字幕用的事件推给它的 `event`。
+pub const STAGE: &str = "stage";
+/// 开场景时交给引擎的 `plain_after_ms`：一律是 0（施工 LV-30 乙，LV-35 甲照旧）。普通弹幕交不交给引擎由直播包这一头
+/// 判（[`crate::desk`]），交过去的，引擎照自己别的规则马上开一轮。
+pub const PLAIN_AFTER_MS: u64 = 0;
+
+/// 一个直播间的会话。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Venue {
+    /// 直播间号。
+    pub room: u64,
+    /// 场所编号 `live:<房间号>`。
+    pub id: String,
+    /// 会话编号。
+    pub session: String,
+}
+
+/// 哪一步不成、为什么。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// 对话引擎的包没有装或者没有就绪（总线上没有 `conversation`，或者它的方法还没登记）。
+    NoEngine,
+    /// 对话引擎正被别的包占着（`busy`）。
+    Busy,
+    /// 对话引擎太旧，不支持禁词：带着禁词开场景回 `bad_params`，或者开完以后 `conversation.status` 的 `banned` 个数
+    /// 对不上（旧的引擎不检查多出来的字段、悄悄忽略了词表）。
+    TooOldForBanned,
+    /// 对话引擎太旧，不认 `plain_after_ms`：带着它开场景回 `bad_params`，或者开完以后 `conversation.status` 的
+    /// `plain_after_ms` 不等于交过去的 [`PLAIN_AFTER_MS`]（旧的引擎没有这个字段，照它自己的默认等）。
+    TooOldForRest,
+    /// 核心或者引擎拒了：哪个调用、原因码、说明。
+    Core {
+        /// 调的方法。
+        method: String,
+        /// 原因码（引擎的码优先）。
+        code: String,
+        /// 说明。
+        message: String,
+    },
+}
+
+/// 错误的原因码：经总线转来的取 `data.code`（引擎自己的码），不然取核心的 `reason`。
+#[must_use]
+pub fn code(error: &CoreError) -> String {
+    error.data["code"]
+        .as_str()
+        .or(error.reason.as_deref())
+        .unwrap_or("error")
+        .to_string()
+}
+
+fn refused(method: &str, error: &CoreError) -> Refused {
+    match code(error).as_str() {
+        // `not_ready`：宿主的引擎还没起来（LV-9 第六节「总线约定里我补充的细节」第 1 条）。
+        "no_provider" | "unregistered" | "not_exported" | "package_not_running" | "not_ready" => {
+            Refused::NoEngine
+        }
+        "busy" => Refused::Busy,
+        other => Refused::Core {
+            method: method.to_string(),
+            code: other.to_string(),
+            message: error.message.clone(),
+        },
+    }
+}
+
+/// 调对话引擎的一个方法。
+///
+/// # Errors
+///
+/// 核心或者引擎拒了。
+pub fn engine(core: &Core, method: &str, params: &Value) -> Result<Value, CoreError> {
+    core.call(
+        "bus.call",
+        json!({"name": ENGINE, "method": method, "params": params}),
+    )
+}
+
+/// 第 1 步：找回或者造直播间的会话（群，沙盒照配置，不显示图片，不自动起标题，带配置的人格和预设）；新造的记一次
+/// 直播的说明，找回的里面记着的不是现在这一版的补记一次（施工 LV-39，记到哪一版在状态目录 `state` 里）。交回会话和
+/// 它是不是新造的（起标题看它，施工 LV-40 补，[`crate::title`]）。
+///
+/// # Errors
+///
+/// 核心拒了。
+pub fn open(
+    core: &Core,
+    room: u64,
+    settings: &Settings,
+    state: Option<&Path>,
+    standing: &Standing,
+) -> Result<(Venue, bool), Refused> {
+    let venue = format!("live:{room}");
+    // 沙盒照配置（找回会话时核心对比记下的，不一样的自己记一条策略变了）；直播会话的标题没人看，不自动起（施工 LV-13）。
+    let mut params = json!({"venue": venue, "kind": "group", "images": false,
+                            "sandbox": settings.sandbox, "titles": false});
+    if !settings.persona.is_empty() {
+        params["persona"] = settings.persona.clone().into();
+    }
+    if !settings.preset.is_empty() {
+        params["preset"] = settings.preset.clone().into();
+    }
+    let opened = core
+        .call("venue.session", params)
+        .map_err(|error| refused("venue.session", &error))?;
+    let session = opened["session"].as_str().unwrap_or_default().to_string();
+    let created = opened["created"] == true;
+    if created || !intro::current(state, &session) {
+        // 带 `keep` 记（施工 LV-56，核心 KF-1），旧核心退回不带的。
+        standing
+            .note(core, &session)
+            .map_err(|error| refused("session.note", &error))?;
+        intro::record(state, &session);
+    }
+    Ok((
+        Venue {
+            room,
+            id: venue,
+            session,
+        },
+        created,
+    ))
+}
+
+/// 禁词交给引擎的上限（总线约定，语音仓库 LV-9 第二节，LV-14 加的）：最多几个词。
+pub const BANNED_MAX: usize = 2000;
+/// 一个禁词最多几个字（去掉两头空白以后数）。
+pub const BANNED_WORD_MAX: usize = 64;
+
+/// 禁词超了约定的上限。只说是哪一条、第几个，不带词本身。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TooMuch {
+    /// 词太多：一共几个。
+    Words(usize),
+    /// 第几个词（从 1 数）太长。
+    Long(usize),
+}
+
+/// 查词表（已经去掉两头空白、丢掉空的）合不合约定的上限；超了不截断，交回超的是哪一条（施工 LV-15 第二节第 1 条）。
+///
+/// # Errors
+///
+/// 超了上限。
+pub fn check_banned(words: &[String]) -> Result<(), TooMuch> {
+    if words.len() > BANNED_MAX {
+        return Err(TooMuch::Words(words.len()));
+    }
+    match words
+        .iter()
+        .position(|word| word.trim().chars().count() > BANNED_WORD_MAX)
+    {
+        Some(index) => Err(TooMuch::Long(index + 1)),
+        None => Ok(()),
+    }
+}
+
+/// 第 2、3 步：把会话交给对话引擎（带上禁词，空的不带；`plain_after_ms` 总是带 [`PLAIN_AFTER_MS`]，施工 LV-30 乙），
+/// 把它交回的场所插件报给核心。交回 AI 的几个叫法（给筛子）。引擎的 `speak_max_ms` 不带（施工 LV-28 甲拿掉了「每次
+/// 最多说多久」，引擎就不限）。
+///
+/// 开完场景先查一次 `conversation.status`：带了禁词的，`banned` 个数对不上（旧的引擎不认这一格、悄悄忽略了）算引擎
+/// 太旧，不支持禁词；`plain_after_ms` 不是 0（旧的引擎没有这个字段）算引擎太旧，不认 `plain_after_ms`；两个都对不上
+/// 的报禁词那一种。回 `bad_params` 也算太旧（带了禁词的算禁词那一种，别的算 `plain_after_ms` 那一种）。不去掉哪一格
+/// 重试，那样它就悄悄失效了（施工 LV-15 第二节第 2 条、LV-18 甲）。
+///
+/// # Errors
+///
+/// 引擎没有、被占着、拒了、太旧；核心拒了插件。第二个值说场景是不是已经交过去了（交过去的由调用的一方决定收不收回）。
+pub fn hand_over(
+    core: &Core,
+    venue: &Venue,
+    banned: &[String],
+) -> Result<Vec<String>, (Refused, bool)> {
+    let mut params = json!({"on": true, "venue": venue.id, "session": venue.session, "owner": OWNER,
+                            "notify": STAGE, "plain_after_ms": PLAIN_AFTER_MS});
+    if !banned.is_empty() {
+        params["banned"] = banned.into();
+    }
+    let answer = engine(core, "scene", &params).map_err(|error| match code(&error).as_str() {
+        "bad_params" if !banned.is_empty() => (Refused::TooOldForBanned, false),
+        "bad_params" => (Refused::TooOldForRest, false),
+        _ => (refused("conversation.scene", &error), false),
+    })?;
+    let status = engine(core, "status", &json!({}))
+        .map_err(|error| (refused("conversation.status", &error), true))?;
+    if !banned.is_empty() && status["banned"].as_u64() != u64::try_from(banned.len()).ok() {
+        return Err((Refused::TooOldForBanned, true));
+    }
+    if status["plain_after_ms"].as_u64() != Some(PLAIN_AFTER_MS) {
+        return Err((Refused::TooOldForRest, true));
+    }
+    let strings = |key: &str| -> Vec<String> {
+        answer[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
+    core.call(
+        "venue.plugins",
+        json!({"venue": venue.id, "on": strings("plugins")}),
+    )
+    .map_err(|error| (refused("venue.plugins", &error), true))?;
+    Ok(strings("names"))
+}
+
+/// 关场景（`conversation.scene` 的 `on` 假）。会话留着。
+///
+/// # Errors
+///
+/// 引擎拒了、没有了。
+pub fn close(core: &Core, venue: &Venue) -> Result<(), Refused> {
+    engine(
+        core,
+        "scene",
+        &json!({"on": false, "venue": venue.id, "session": venue.session, "owner": OWNER}),
+    )
+    .map(drop)
+    .map_err(|error| refused("conversation.scene", &error))
+}

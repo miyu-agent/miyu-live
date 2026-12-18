@@ -1,0 +1,19 @@
+[package]
+name = "live-sieve"
+description = "筛子：从直播间的事件里挑出要给 AI 看的。丢掉不用看的，合并重复的，付费的一定留下，普通弹幕按预算挑好的。纯的确定性状态机。"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+live-event.workspace = true
+
+[dev-dependencies]
+# 只有回放工具（examples/sift.rs）用：读录音、经平台的解析变成事件。库本身不依赖平台的库。
+live-bili.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

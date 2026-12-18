@@ -1,0 +1,52 @@
+# 发包（施工 LV-58 丁，照语音仓库那一份和官方软件源的打包模板）：推 `v*` 标签（`v` 加上清单 `package/live/package.toml` 的
+# `version`）时，`live` 一种系统打一个 `.miyu`，传进这个标签的 Release；官方软件源的收录每 15 分钟一次。系统照清单的 `targets`：三台 CI
+# 测过的那三种。包里带本仓库的 `LICENSE` 和第三方许可证清单 `THIRD-PARTY-LICENSES.txt`（`cargo xtask notices` 生成）。
+# 手动跑（workflow_dispatch，在 `step/**` 上试打）照样编、打包，`.miyu` 放进这一趟的产物，不建 Release。
+# 某一种系统中途失败：别的系统照样打（fail-fast 关着）；已经传进 Release 的文件不会被覆盖，所以要么删掉这个标签的 Release
+# 再重跑，要么升版本号重发（官方软件源仓库的 README）。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  # 包里：清单、bin/miyu-live、LICENSE、THIRD-PARTY-LICENSES.txt。给判官看的原文和出厂参数（package/live/data/）、字幕网页
+  # （package/live/page/）都编进了程序（include_str!），程序运行时不读包里的文件，所以 data/、page/ 不进包；字幕网页由程序
+  # 写进状态目录。
+  live:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x86_64
+          - os: macos-latest
+            target: macos-aarch64
+          - os: windows-latest
+            target: windows-x86_64
+    uses: miyu-agent/packages/.github/workflows/pack.yml@main
+    permissions:
+      contents: write
+    with:
+      package: live
+      folder: dist/live
+      target: ${{ matrix.target }}
+      runs-on: ${{ matrix.os }}
+      build: |
+        set -euo pipefail
+        rustup toolchain install
+        cargo build --release --locked -p miyu-live --bin miyu-live
+        exe=""
+        if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+        for need in package/live/package.toml "target/release/miyu-live$exe" LICENSE THIRD-PARTY-LICENSES.txt; do
+          [ -f "$need" ] || { echo "打包以前少了 $need"; exit 1; }
+        done
+        rm -rf dist/live && mkdir -p dist/live/bin
+        cp package/live/package.toml dist/live/
+        cp "target/release/miyu-live$exe" dist/live/bin/
+        cp LICENSE THIRD-PARTY-LICENSES.txt dist/live/
+        for need in package.toml THIRD-PARTY-LICENSES.txt "bin/miyu-live$exe" LICENSE; do
+          [ -f "dist/live/$need" ] || { echo "包里少了 live/$need"; exit 1; }
+        done

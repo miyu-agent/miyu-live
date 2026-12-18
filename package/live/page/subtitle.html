@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>subtitle</title>
+<!-- 直播包的字幕网页，给 OBS 的浏览器来源用（施工 LV-46）。只有这一个文件，不联网：字从同一个目录里的 subtitle.js
+     读，每 150 毫秒读一次。地址后面可以带参数，都可以不写：size、heard、color、stroke、show、align、width（heard 是「听到的」那一块的字号，
+     不写是 size 的 0.85 倍）。 -->
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #box {
+    position: fixed;
+    bottom: 0;
+    left: calc((100 - var(--width, 90)) * 0.5vw);
+    width: calc(var(--width, 90) * 1vw);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-bottom: 0.4em;
+    font-family: "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-weight: 700;
+    color: var(--color, #ffffff);
+  }
+  .line {
+    display: none;
+    opacity: 0;
+    transition: opacity 150ms linear;
+    max-width: 100%;
+    white-space: pre-wrap;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    line-break: strict;
+    line-height: 1.3;
+    -webkit-text-stroke: var(--sw, 4px) var(--stroke, #000000);
+    paint-order: stroke fill;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  }
+  #heard { font-size: var(--heard, calc(var(--size, 48px) * 0.85)); margin-bottom: 0.2em; }
+  #ai { font-size: var(--size, 48px); }
+</style>
+</head>
+<body>
+<div id="box">
+  <div id="heard" class="line"></div>
+  <div id="ai" class="line"></div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var query = new URLSearchParams(window.location.search);
+  var root = document.documentElement;
+
+  function number(name, low, high, fallback) {
+    var value = parseFloat(query.get(name));
+    return isFinite(value) && value >= low && value <= high ? value : fallback;
+  }
+  function color(name, fallback) {
+    var value = query.get(name);
+    return value && /^([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value) ? "#" + value : fallback;
+  }
+  function choice(name, allowed, fallback) {
+    var value = query.get(name);
+    return allowed.indexOf(value) >= 0 ? value : fallback;
+  }
+
+  var size = number("size", 8, 400, 48);
+  var show = choice("show", ["ai", "heard", "both"], "both");
+  var align = choice("align", ["left", "center", "right"], "center");
+  root.style.setProperty("--size", size + "px");
+  var heardSize = number("heard", 8, 400, 0);
+  if (heardSize > 0) root.style.setProperty("--heard", heardSize + "px");
+  root.style.setProperty("--sw", size * 0.12 + "px");
+  root.style.setProperty("--width", String(number("width", 1, 100, 90)));
+  root.style.setProperty("--color", color("color", "#ffffff"));
+  root.style.setProperty("--stroke", color("stroke", "#000000"));
+  var box = document.getElementById("box");
+  box.style.textAlign = align;
+  box.style.alignItems = { left: "flex-start", center: "center", right: "flex-end" }[align];
+
+  // 一块字：有字时淡入，内容变了直接换；没字了淡出，淡完才不占位置。
+  function Block(id) {
+    this.el = document.getElementById(id);
+    this.shown = false;
+    this.timer = 0;
+  }
+  Block.prototype.set = function (text) {
+    var self = this;
+    if (text) {
+      clearTimeout(this.timer);
+      this.timer = 0;
+      this.el.textContent = text;
+      if (!this.shown) {
+        this.shown = true;
+        this.el.style.display = "block";
+        void this.el.offsetWidth;
+      }
+      this.el.style.opacity = "1";
+    } else if (this.shown) {
+      this.shown = false;
+      this.el.style.opacity = "0";
+      clearTimeout(this.timer);
+      this.timer = setTimeout(function () {
+        self.el.style.display = "none";
+        self.el.textContent = "";
+      }, 150);
+    }
+  };
+
+  var ai = new Block("ai");
+  var heard = new Block("heard");
+  var last = null;
+
+  window.miyuSubtitle = function (data) {
+    if (!data || data.seq === last) {
+      return;
+    }
+    last = data.seq;
+    ai.set(show === "heard" ? "" : String(data.ai || ""));
+    heard.set(show === "ai" ? "" : String(data.heard || ""));
+  };
+
+  var loading = false;
+  function poll() {
+    if (loading) {
+      return;
+    }
+    loading = true;
+    var script = document.createElement("script");
+    var done = function () {
+      loading = false;
+      if (script.parentNode) {
+        script.parentNode.removeChild(script);
+      }
+    };
+    script.onload = done;
+    script.onerror = done;
+    script.src = "subtitle.js?t=" + Date.now();
+    document.head.appendChild(script);
+  }
+  setInterval(poll, 150);
+  poll();
+})();
+</script>
+</body>
+</html>

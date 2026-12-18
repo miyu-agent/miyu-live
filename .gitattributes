@@ -1,0 +1,2 @@
+# 给判官看的原文和出厂参数照字节钉在测试里，检出时不换行尾。
+package/live/data/** text eol=lf

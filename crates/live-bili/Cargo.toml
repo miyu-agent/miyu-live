@@ -1,0 +1,33 @@
+[package]
+name = "live-bili"
+description = "从 B 站直播间读弹幕、礼物，交出不带平台字样的事件；扫码登录。"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 不带平台字样的事件定义（LV-8 从这里搬出去的），照旧从这个库导出。
+live-event.workspace = true
+# HTTP：取房间、wbi 密钥、弹幕服务器、扫码登录。rustls + ring，不要 OpenSSL；gzip 是 B 站接口会用的正文压缩。
+ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip"] }
+# 弹幕的 WebSocket。同步的，不要异步运行时；TLS 用 rustls 和 webpki 根证书，和 ureq 共用一份 rustls。
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+# 弹幕包的两种压缩：zlib（协议版本 2）和 brotli（协议版本 3），都是纯 Rust。
+flate2 = "1"
+brotli-decompressor = { version = "6", default-features = false, features = ["std"] }
+serde_json.workspace = true
+# wbi 签名要 md5。
+md5 = "0.8"
+# 扫码登录：把地址编成二维码，再画成 PNG。
+qrcodegen = "1.8"
+png = "0.18"
+
+# 录报文的工具里读凭据、存接口调用的几个函数有单元测试（examples/record/tests.rs），`cargo test` 照样跑。
+[[example]]
+name = "record"
+test = true
+
+[lints]
+workspace = true

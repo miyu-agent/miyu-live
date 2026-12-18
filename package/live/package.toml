@@ -1,0 +1,198 @@
+# 直播包（施工 LV-10，LV-58 起是正式包）：从官方软件源装（miyu pkg install live），推 v* 标签时由 .github/workflows/release.yml
+# 打包。它是 live 平台的桥：一个直播间是一个群场所 live:<房间号>。弹幕、礼物筛过以后记成旁听，再把这个会话交给对话引擎
+# （总线上的 conversation，提供它的包写在下面的 [depends]），引擎听主播说话、决定什么时候开口。
+
+[package]
+version = "0.1.0"
+# 最低核心（施工 LV-58 逐项查过）：清单里最晚加进核心的写法是 [connection] 的 owner、sessions（核心 VL-1），第一个读得懂
+# 它们的发布是 2026.12.1-rc.1。别的写法（model、persona、preset 类型，节和 shown_when，slider，能力 sessions.drive，
+# [[side]]，[[purpose]]，[export] 的 provides，[depends] 的版本下限，upstream）都在更早的发布里。
+miyu = "2026.12.1-rc.1"
+targets = ["linux-x86_64", "macos-aarch64", "windows-x86_64"]
+protocol = [1, 1]
+name = { en = "Live", zh = "直播", ja = "ライブ配信" }
+summary = { en = "Brings a live room's chat and gifts into a session that the conversation engine speaks in", zh = "把直播间的弹幕和礼物记进一个会话，由对话引擎在直播里开口回答", ja = "配信ルームのコメントとギフトをセッションに取り込み、会話エンジンが配信中に話します" }
+upstream = "https://github.com/miyu-agent/miyu-live"
+icon = "radio"
+prefix = "live"
+
+# 包开着、设置里填了直播间号就自己连上（施工 LV-40 甲）。miyu live on [房间号]：马上连（不带房间号的照设置），也解除
+# off 的停住；off：关掉并停住，直到 on、设置里的直播间号改了或者包重新起来；status：状态和字幕文件的路径；login、logout：
+# 扫码登录、退出登录。
+[command]
+name = "live"
+program = "miyu-live"
+about = { en = "Bring a live room into a conversation", zh = "把直播间接进对话", ja = "配信ルームを会話につなぐ" }
+
+[process]
+args = ["serve"]
+start = "always"
+# act_for_external：造 live 场所的会话、替观众记旁听；packages.call：调 conversation.scene、conversation.write；
+# tools：本机会话里扫码登录的工具 live_login；sessions.drive：只为给直播会话起固定的标题「直播间 <房间号>」
+# （session.set_meta，施工 LV-40 补）。不要 notify：不发系统通知。
+capabilities = ["act_for_external", "packages.call", "tools", "sessions.drive"]
+
+# 场所会话的平台：live:<房间号> 的群场所。owner：主播自己（弹幕里标了是主播的、引擎认出的主人的声音）。
+# sessions（施工 LV-40 乙）：live: 开头的场所会话列进本机的会话列表，终端界面、网页界面把它们分在「直播」这一组；因为
+# 同时写了 owner，没有关进沙盒的那个会话主人可以在界面上直接往里面说话，当作 live:owner 说的（核心
+# docs/zh/dev/manifest.md 的 [connection]）。
+[connection]
+platform = "live"
+sessions = { en = "Live", zh = "直播", ja = "ライブ配信" }
+owner = "live:owner"
+
+# 对话引擎把字幕用的事件推给 stage.event。
+[export]
+provides = ["stage"]
+methods = ["stage.event"]
+
+# 对话引擎（施工 LV-58）：总线上的 conversation 由语音助手提供，0.1.7 起是并进语音助手的新引擎（语音仓库施工 LV-55）。
+# 从软件源装直播包时核心照这个下限一起装上它；写法见核心 docs/zh/dev/manifest.md 的 [depends]。
+[depends]
+packages = ["voice-assistant>=0.1.7"]
+
+# 判官（施工 LV-31）：对话以外调模型的旁路请求，照档位从轻量模型池取，池空了退到直播会话的模型；用量里这个用途叫「判官」。
+# 都不用另声明能力（核心 docs/zh/dev/manifest.md）。
+[[side]]
+id = "judge"
+tier = "lite"
+name = { en = "Chat judge", zh = "判断要不要接弹幕", ja = "コメントに応じるかの判断" }
+summary = { en = "Decides whether to answer the latest chat on a stream", zh = "直播里判断要不要接最新的几条弹幕", ja = "配信で最新のコメントに応じるかを判断する" }
+
+[[purpose]]
+id = "live-judge"
+name = { en = "Live chat judge", zh = "直播的判官", ja = "配信の判定" }
+
+# 配置（都可以不设），施工 LV-27 分了节：直播间号在最上面；reply（接弹幕）、judge（由模型判断时）、chat（礼物和禁词）、
+# subtitle（字幕，施工 LV-44 戊）、session（直播会话）各一节，键是 live.<节>.<名字>。施工 LV-35 拿掉了话多话少，「说话的节奏」换成「接弹幕」：先选要不要接
+# 一条弹幕，由模型判断时才出现 judge 那一节（shown_when 只能挂在节上、不能指向这一节里面的项，所以判断时的两项单独一节）；
+# 每分钟处理的弹幕是滑块。直播间号（施工 LV-40：填上就连、换了就换、清空就断）、沙盒开关（施工 LV-28）、接弹幕的三项
+# （施工 LV-35）、每分钟处理的弹幕（施工 LV-41 乙）和字幕的宽度（施工 LV-44 戊，下一次写字幕文件起）马上生效，
+# 别的都在下一次开的时候生效。沙盒默认关（施工 LV-41 己）。
+
+[settings.room]
+type = "text"
+max = 20
+layers = ["system"]
+applies = "now"
+name = { en = "Room number", zh = "直播间号", ja = "配信ルーム番号" }
+description = { en = "The number of the live room. Once it is filled in, this package connects to that room by itself while it is running; clear it to disconnect.", zh = "直播间的房间号。填了以后，这个包开着时会自动连上这个直播间；清空就断开。", ja = "配信ルームの番号です。入力すると、このパッケージが動いている間は自動でこの配信ルームに接続します。消すと切断します。" }
+
+[settings.reply]
+name = { en = "Answering chat", zh = "接弹幕", ja = "コメントへの応答" }
+
+[settings.reply.judge]
+type = "option"
+choices = [
+  { value = "model", name = { en = "The model decides", zh = "由模型判断", ja = "モデルが判断" }, description = { en = "Each message is first checked by a lightweight model; killjoy, absurd or disgusting ones are not answered.", zh = "每条弹幕先问一次轻量模型，扫兴、离谱、恶心的不接。", ja = "各コメントをまず軽量モデルに確認させ、白けるもの、突飛なもの、不快なものには応じません。" } },
+  { value = "all", name = { en = "Answer all", zh = "都接", ja = "すべて応じる" }, description = { en = "No check: every handled message is answered.", zh = "不问，处理到的每一条都接。", ja = "確認せず、処理したコメントすべてに応じます。" } },
+]
+default = "model"
+layers = ["system"]
+applies = "now"
+name = { en = "Whether to answer a chat message", zh = "要不要接一条弹幕", ja = "コメントに応じるかどうか" }
+description = { en = "The model decides: each message is first checked by a lightweight model, which skips killjoy, absurd and disgusting ones. Answer all: no check, every handled message is answered.", zh = "由模型判断：每条弹幕先问一次轻量模型，扫兴、离谱、恶心的不接。都接：不问，处理到的每一条都接。", ja = "モデルが判断：各コメントをまず軽量モデルに確認させ、白けるもの、突飛なもの、不快なものには応じません。すべて応じる：確認せず、処理したコメントすべてに応じます。" }
+
+[settings.reply.budget]
+type = "int"
+min = 1
+max = 60
+slider = true
+default = 6
+layers = ["system"]
+applies = "now"
+name = { en = "Chat handled per minute (messages)", zh = "每分钟处理的弹幕（条）", ja = "1 分間に処理するコメント（件）" }
+description = { en = "Chat over this many a minute is dropped unseen. Gifts, paid messages and the streamer's chat don't count.", zh = "每分钟最多处理这么多条弹幕，超出的直接丢掉，AI 看不到。礼物、醒目留言和主播自己发的弹幕不计入。", ja = "1 分間にこの件数まで処理し、超えた分は捨てます。ギフト、スーパーチャット、配信者のコメントは数えません。" }
+
+[settings.judge]
+name = { en = "When the model decides", zh = "由模型判断时", ja = "モデルが判断するとき" }
+shown_when = { "reply.judge" = "model" }
+
+[settings.judge.persona]
+type = "bool"
+default = true
+layers = ["system"]
+applies = "now"
+name = { en = "Use the persona when deciding", zh = "判断时带上人格", ja = "判断にペルソナを使う" }
+description = { en = "Also gives the live session's persona to the deciding model, so it decides in that persona's temper.", zh = "把直播会话的人格也交给判断用的模型，让它照这个人格的脾气决定接不接。", ja = "ライブ用セッションのペルソナも判断用のモデルに渡し、そのペルソナの性格に合わせて応じるかを決めさせます。" }
+
+[settings.judge.named]
+type = "bool"
+default = true
+layers = ["system"]
+applies = "now"
+name = { en = "Also check chat that calls it by name", zh = "点名叫它的弹幕也先判断", ja = "名前を呼ぶコメントも先に判断する" }
+description = { en = "When on, chat that calls the AI by name is also checked by the deciding model first; when off, it is answered directly.", zh = "开着时，弹幕里叫了它的名字也先问一次判断用的模型；关掉以后叫了名字的直接接。", ja = "オンのとき、AI の名前を呼ぶコメントもまず判断用のモデルに確認させます。オフにすると、名前を呼ぶコメントにはそのまま応じます。" }
+
+# 判断用的模型（施工 LV-49 乙）：核心的 `model` 类型（设计 53 第四节，`docs/zh/dev/manifest.md` 的 `type`），设置页照
+# `model.list`、池的列表画下拉，第一项是「继承默认设置」（不写值）。不写时照 Miyu 的设置走旁路请求 judge，写了的原样交给
+# `model.call` 的 `model`（照 im 的判官，`crates/miyu-im/src/core/route/ask.rs`）。
+[settings.judge.model]
+type = "model"
+layers = ["system"]
+applies = "now"
+name = { en = "Model for deciding", zh = "判断用的模型", ja = "判断に使うモデル" }
+description = { en = "When not chosen, follows the Miyu settings and takes a model from the lite pool. A chosen model is always used; if it is unavailable, chat counts as undecided instead of switching models.", zh = "不选时照 Miyu 的设置，从轻量模型池取（「判断要不要接弹幕」这个旁路请求）。选了哪个就用哪个；它用不了时，弹幕照判不了处理，不换别的模型。", ja = "選ばないときは Miyu の設定に従い、軽量モデルのプールから取ります。選んだモデルは常にそれを使い、使えないときはほかのモデルに替えず、判断できなかったものとして扱います。" }
+
+[settings.chat]
+name = { en = "Gifts and banned words", zh = "礼物和禁词", ja = "ギフトと禁止ワード" }
+
+[settings.chat.thank_from]
+type = "number"
+min = 0
+max = 100000
+step = 0.1
+default = 1.0
+layers = ["system"]
+applies = "now"
+name = { en = "Thank gifts from (yuan)", zh = "单独致谢的礼物金额（元）", ja = "個別にお礼するギフト金額（元）" }
+description = { en = "When gifts from one viewer add up to this amount, the AI thanks that viewer by name; smaller amounts are summed up together.", zh = "同一位观众送的礼物合计达到这个金额时，AI 会单独点名感谢；金额不到的合在一起概括。", ja = "同じ視聴者のギフトの合計がこの金額に達すると、AI はその視聴者の名前を挙げて個別にお礼を言います。満たないものはまとめて要約します。" }
+
+[settings.chat.banned]
+type = "list"
+element = "text"
+layers = ["system"]
+applies = "now"
+name = { en = "Banned words", zh = "禁词", ja = "禁止ワード" }
+description = { en = "Chat that contains these words is not passed to the AI, and in a paid message only the text is removed. A sentence in the AI's answer that contains them is not spoken and is not shown in the subtitles. At most 2000 words, each up to 64 characters.", zh = "弹幕里有这些词时不交给 AI，醒目留言只去掉文字；AI 的回答里带这些词的句子不会念出来，也不会显示在字幕里。最多 2000 个词，每个词最多 64 个字。", ja = "これらの語を含むコメントは AI に渡さず、有料メッセージは本文だけを取り除きます。AI の返答のうち、これらの語を含む文は読み上げず、字幕にも表示しません。最大 2000 語、1 語は 64 文字までです。" }
+
+# 字幕除了两个文本文件，还有一个网页 subtitle.html（施工 LV-46）：OBS 的「文本 (FreeType 2)」来源字形贴图满了会缺字，
+# 改用「浏览器」来源、本地文件选状态目录里的 subtitle.html（路径见 status）；网页的样子用地址后面的参数改，不另设设置。
+[settings.subtitle]
+name = { en = "Subtitles", zh = "字幕", ja = "字幕" }
+
+[settings.subtitle.width]
+type = "int"
+min = 0
+max = 40
+slider = true
+default = 20
+layers = ["system"]
+applies = "now"
+name = { en = "Characters per subtitle line", zh = "字幕每行最多多少个字", ja = "字幕 1 行の最大文字数" }
+description = { en = "Up to this many Chinese characters per subtitle line (two letters count as one); the rest wraps. 0: no wrap.", zh = "字幕文件里每一行最多这么多个汉字的宽度（两个英文字母算一个汉字），超出的另起一行。0 是不断行。", ja = "字幕 1 行に入る漢字の最大数です（英字 2 文字で漢字 1 文字）。超えた分は改行し、0 なら改行しません。" }
+
+[settings.session]
+name = { en = "Live session", zh = "直播会话", ja = "ライブ用セッション" }
+
+[settings.session.persona]
+type = "persona"
+layers = ["system"]
+applies = "now"
+name = { en = "Persona", zh = "人格", ja = "ペルソナ" }
+description = { en = "The persona used when the live session is created. If you don't choose one, the default persona is used.", zh = "新建直播会话时使用的人格。不选择时使用默认人格。", ja = "ライブ用セッションを新しく作るときに使うペルソナです。選択しない場合は既定のペルソナを使います。" }
+
+[settings.session.preset]
+type = "preset"
+layers = ["system"]
+applies = "now"
+name = { en = "Preset", zh = "预设", ja = "プリセット" }
+description = { en = "The preset used when the live session is created. If you don't choose one, the default preset is used.", zh = "新建直播会话时使用的预设。不选择时使用默认预设。", ja = "ライブ用セッションを新しく作るときに使うプリセットです。選択しない場合は既定のプリセットを使います。" }
+
+[settings.session.sandbox]
+type = "bool"
+default = false
+layers = ["system"]
+applies = "now"
+name = { en = "Sandbox", zh = "沙盒", ja = "サンドボックス" }
+description = { en = "When off, every turn runs at the session's permission level, so chat replies can use everything. When on, only what you ask at the microphone can; the rest stays in the session's working folder.", zh = "关着时，直播会话里的每一轮都照会话的权限级别进行，观众的弹幕引起的回答也能使用全部功能。开启后，只有你对着麦克风直接让 AI 做的事可以使用全部功能，别的只能在会话的工作目录里读写文件、执行命令。", ja = "オフのとき、すべてのターンがセッションの権限で動き、コメントへの返答も全機能を使えます。オンにすると、マイクで頼んだことだけが全機能を使え、ほかは作業フォルダー内に限られます。" }

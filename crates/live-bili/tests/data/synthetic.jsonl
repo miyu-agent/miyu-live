@@ -1,0 +1,10 @@
+{"cmd":"SEND_GIFT","data":{"uid":1101,"uname":"样本观众甲子","giftName":"小花花","giftId":31036,"num":3,"price":100,"total_coin":300,"coin_type":"gold","batch_combo_id":"batch:gift:combo_id:aaaa:2001:31036:1700000000.1"}}
+{"cmd":"SEND_GIFT","data":{"uid":1102,"uname":"样本观众甲丑","giftName":"辣条","giftId":1,"num":5,"price":100,"total_coin":500,"coin_type":"silver","batch_combo_id":""}}
+{"cmd":"COMBO_SEND","data":{"uid":1101,"uname":"样本观众甲子","gift_name":"小花花","gift_id":31036,"combo_num":3,"combo_total_coin":300,"batch_combo_id":"batch:gift:combo_id:aaaa:2001:31036:1700000000.1"}}
+{"cmd":"SUPER_CHAT_MESSAGE","data":{"id":7001,"uid":1103,"user_info":{"uname":"样本观众甲寅"},"message":"主播加油","price":30,"start_time":1700000000}}
+{"cmd":"GUARD_BUY","data":{"uid":1104,"username":"样本观众甲卯","guard_level":3,"num":1,"price":198000,"gift_name":"舰长"}}
+{"cmd":"INTERACT_WORD","data":{"uid":1105,"uname":"样本观众甲辰","msg_type":2}}
+{"cmd":"INTERACT_WORD","data":{"uid":1106,"uname":"样本观众甲巳","msg_type":3}}
+{"cmd":"LIVE","roomid":5050}
+{"cmd":"PREPARING","roomid":"5050"}
+{"cmd":"DANMU_MSG:4:0:2:2:2:0","info":[[0,1,25,16777215,1700000000000,1,0,"00000000",0,0,0,"",0,"{}","{}",{}],"主播好",[2001,"主播甲",0,0,0,10000,1,""],[21,"牌子甲","主播甲",5050,0,"",0,0,0,0,0,1,2001],[20,0,0,">50000",0],["",""],0,3,null,{"ct":"0","ts":1700000000}]}

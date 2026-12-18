@@ -1,0 +1,2 @@
+<ai-already-answering>
+The AI is already answering these messages. If a current message says the same thing or repeats one of them, do not speak again.
