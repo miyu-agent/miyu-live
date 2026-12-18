@@ -64,7 +64,8 @@ fn status_names_the_subtitle_page() {
         std::fs::read_to_string(&page).unwrap_or_default(),
         crate::subtitle_page::PAGE
     );
-    let text = status["text"].to_string();
+    // `to_string` 出来的是 JSON 的写法，Windows 的路径里的反斜杠在里面是两个：换回一个再比。
+    let text = status["text"].to_string().replace("\\\\", "\\");
     assert!(
         text.contains(&format!("字幕网页（给 OBS 的浏览器来源用）：{page}")),
         "{text}"

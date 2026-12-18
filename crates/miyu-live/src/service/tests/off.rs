@@ -187,7 +187,10 @@ fn off_status_says_rejected_until_a_new_login() {
 /// 把输出里临时目录的路径换成 `<dir>`（每次跑都不同）。
 fn normalized(value: Value, dir: &str) -> Value {
     match value {
-        Value::String(text) => Value::String(text.replace(dir, "<dir>")),
+        // Windows 上目录后面的分隔符是反斜杠：换成斜杠，和记下来的那一份（在 Linux 上跑出来的）比。
+        Value::String(text) => {
+            Value::String(text.replace(dir, "<dir>").replace("<dir>\\", "<dir>/"))
+        }
         Value::Array(items) => {
             Value::Array(items.into_iter().map(|v| normalized(v, dir)).collect())
         }
