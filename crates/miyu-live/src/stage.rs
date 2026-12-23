@@ -429,6 +429,7 @@ fn close(core: &Core, log: &EventLog, venue: &Venue) {
 }
 
 mod air;
+mod lost;
 mod reopen;
 mod session;
 

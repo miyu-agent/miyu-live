@@ -28,19 +28,19 @@ const PAUSED: &str = "直播：停着（用 miyu live off 停的，miyu live on 
 const NO_ROOM: &str = "直播：关着（没有设置直播间号，在设置里填上就会自动连上）";
 const KEPT: &str = "设置里的直播间号还在，运行 miyu live on 恢复。";
 
-struct Rig {
-    core: FakeCore,
-    service: Arc<Service>,
+pub(super) struct Rig {
+    pub(super) core: FakeCore,
+    pub(super) service: Arc<Service>,
     /// 扩展这一头的 `Core`（`Extension::ready` 交来的）。
-    client: Core,
-    room: FakeRoom,
-    clock: ManualClock,
+    pub(super) client: Core,
+    pub(super) room: FakeRoom,
+    pub(super) clock: ManualClock,
     dir: TempDir,
     pushes: Arc<AtomicUsize>,
 }
 
 /// 握手交 `config`；假核心照直播间号交会话 `s<房间号>`（找回的，补记一次说明），引擎照 `plain_engine`。还没起线程。
-fn rig(name: &str, config: &Value, offline: bool) -> Rig {
+pub(super) fn rig(name: &str, config: &Value, offline: bool) -> Rig {
     let dir = TempDir::new(name);
     let room = FakeRoom::default();
     *room.says.lock().unwrap() = Says::Live;
@@ -96,7 +96,7 @@ fn rig(name: &str, config: &Value, offline: bool) -> Rig {
 
 impl Rig {
     /// 起自己开的线程：包就绪以后 `register` 起的那一个。
-    fn start(&self) {
+    pub(super) fn start(&self) {
         let service = Arc::clone(&self.service);
         let client = self.client.clone();
         std::thread::spawn(move || service.keep_on(&client));
@@ -108,12 +108,12 @@ impl Rig {
         self.service.tick(&self.client);
     }
 
-    fn status(&self) -> Value {
+    pub(super) fn status(&self) -> Value {
         method(&self.core, "status", json!({}))
     }
 
     /// 推一次改了的配置，等服务处理完（最多 5 秒）。
-    fn push(&self, keys: &Value) {
+    pub(super) fn push(&self, keys: &Value) {
         let before = self.pushes.load(Ordering::SeqCst);
         self.core
             .notify("extension.config", json!({ "keys": keys }));
@@ -154,7 +154,7 @@ impl Rig {
     }
 }
 
-fn wait_for(label: &str, what: impl Fn() -> bool) {
+pub(super) fn wait_for(label: &str, what: impl Fn() -> bool) {
     let began = Instant::now();
     while !what() {
         assert!(

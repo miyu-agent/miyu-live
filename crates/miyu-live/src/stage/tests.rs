@@ -338,5 +338,6 @@ fn the_sandbox_switch_goes_into_venue_session() {
 
 mod air;
 mod banned;
+mod lost;
 mod plain;
 mod reopen;

@@ -4,6 +4,7 @@
 //! 经核心转成 `method_failed`，原来的码在 `data.code` 里（`docs/zh/reference/bus.md`）。
 
 use std::path::Path;
+use std::time::Duration;
 
 use miyu_ext::{Core, CoreError};
 use serde_json::{Value, json};
@@ -80,6 +81,12 @@ fn refused(method: &str, error: &CoreError) -> Refused {
             message: error.message.clone(),
         },
     }
+}
+
+/// 交场景被拒是不是因为直播会话没有了（被删了，引擎订阅不上它）。
+#[must_use]
+pub fn session_gone(why: &Refused) -> bool {
+    matches!(why, Refused::Core { code, .. } if code == crate::desk::GONE)
 }
 
 /// 调对话引擎的一个方法。
@@ -240,6 +247,31 @@ pub fn names(core: &Core) -> Result<Vec<String>, Refused> {
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect())
+}
+
+/// 问引擎「场景还在不在」最多等多久（施工 LV-67）：引擎只读内存，平常不到一毫秒；到时候没答的当它一时忙，下一次再问。
+pub const ASK_WAIT: Duration = Duration::from_secs(3);
+
+/// 引擎是不是明说它手里没有场景（`conversation.status` 的 `scene` 是 `null`，施工 LV-67）。交着场景的时候问：重启过、场景的
+/// 会话被删了都是这样。没连着、方法还没登记、到时候没答、没有这一格的都不算；在别的场所手里的也不算。
+#[must_use]
+pub fn vacant(core: &Core) -> bool {
+    core.call_within(
+        "bus.call",
+        json!({"name": ENGINE, "method": "status", "params": {}}),
+        ASK_WAIT,
+    )
+    .is_ok_and(|status| status.get("scene").is_some_and(Value::is_null))
+}
+
+/// 总线上的名字（`bus.list`、`bus.changed`、订阅 `bus` 的回应的 `names`）里，对话引擎就绪了没有。
+#[must_use]
+pub fn ready(names: &Value) -> bool {
+    names
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|entry| entry["name"] == ENGINE && entry["ready"] == true)
 }
 
 /// 关场景（`conversation.scene` 的 `on` 假）。会话留着。

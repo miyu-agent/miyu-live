@@ -423,6 +423,7 @@ fn withheld_is_counted_and_the_banned_words_never_show() {
 mod air;
 mod auto;
 mod budget;
+mod bus;
 mod captions;
 mod cleared;
 mod judge_model;

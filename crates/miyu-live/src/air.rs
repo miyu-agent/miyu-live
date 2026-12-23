@@ -10,6 +10,11 @@
 //!   `Stage` 里开着的那一份，这里跟着从头来）。
 //! - 自己连的：还没连上过的不交；平台说在播、读不到在不在播（当成在播）的交；平台说没在播的，没交着的不交，交着的
 //!   （下播、重连以后读到没在播）过 [`SETTLE_MS`] 还是没在播才关：这当中又说在播的，不算下过播，场景不关。
+//! - 交着的场景在引擎那一头没了（引擎重启过，施工 LV-67）：[`Air::lose`] 记下丢了，该交着的马上重交，重交不成的照
+//!   [`Pace`]（和自己开同一个节奏）隔一会儿再试，连接一直留着。
+
+use crate::auto::{Note, Pace};
+use crate::stage::OnError;
 
 /// 交着的时候，平台说没在播以后多久才关场景：10 秒。开播、下播的通知在一些平台上会抖（短时间里来回几次），这当中
 /// 又开播的不算下过播。没有量过。
@@ -89,6 +94,10 @@ pub struct Air {
     off_since: Option<u64>,
     /// 直播会话现在交给引擎了没有。
     handed: bool,
+    /// 一共交成过几次：问引擎「场景还在不在」以前记下，答回来时变了的，说明这当中别处重交过，那个答案不算（施工 LV-67）。
+    times: u64,
+    /// 场景丢了、还没重交成：什么时候再试。没丢的是 `None`。
+    lost: Option<Pace>,
     /// 下播以后多久才关：[`SETTLE_MS`]，测试可以换。
     settle_ms: u64,
 }
@@ -112,6 +121,8 @@ impl Air {
             heard: None,
             off_since: None,
             handed: true,
+            times: 1,
+            lost: None,
             settle_ms: SETTLE_MS,
         }
     }
@@ -160,11 +171,48 @@ impl Air {
         self.forced
     }
 
-    /// 场景交了（`true`）、关了（`false`）。
+    /// 场景交了（`true`，重交的也算）、关了（`false`）。
     pub fn set_handed(&mut self, handed: bool) {
         self.handed = handed;
-        if !handed {
+        self.lost = None;
+        if handed {
+            self.times += 1;
+        } else {
             self.off_since = None;
+        }
+    }
+
+    /// 交着的是第几次交的；没交着的是 `None`（不用去问引擎）。
+    #[must_use]
+    pub fn handed_time(&self) -> Option<u64> {
+        self.handed.then_some(self.times)
+    }
+
+    /// 引擎说它手里没有场景了，问的时候交着的是第 `time` 次交的：记下丢了，交回 `true`。这当中关了、重交过的不算丢。
+    pub fn lose(&mut self, time: u64) -> bool {
+        if self.handed_time() != Some(time) {
+            return false;
+        }
+        self.set_handed(false);
+        self.lost = Some(Pace::default());
+        true
+    }
+
+    /// 场景丢了、还没重交成。
+    #[must_use]
+    pub fn is_lost(&self) -> bool {
+        self.lost.is_some()
+    }
+
+    /// 此刻 `now` 重交不成，原因 `why`：排下一次，要记进后台日志的交回那一条（[`Pace::failed`]）。
+    pub fn not_handed(&mut self, now: u64, why: OnError) -> Option<Note> {
+        self.lost.get_or_insert_with(Pace::default).failed(now, why)
+    }
+
+    /// 对话引擎重新就绪了：丢了、因为它没就绪在等的马上就试。
+    pub fn engine_back(&mut self) {
+        if let Some(pace) = &mut self.lost {
+            pace.engine_back();
         }
     }
 
@@ -172,6 +220,12 @@ impl Air {
     #[must_use]
     pub fn is_handed(&self) -> bool {
         self.handed
+    }
+
+    /// 此刻 `now` 来的行记不记进会话：场景交着的记；丢了、正在重交的也记（AI 回来以后看得到，施工 LV-67）。
+    #[must_use]
+    pub fn takes(&self, now: u64) -> bool {
+        self.handed || (self.is_lost() && self.wanted(now))
     }
 
     /// 此刻 `now` 该不该交着。弹幕、礼物也照它：不该交着的不进筛子、不记进会话。
@@ -196,7 +250,7 @@ impl Air {
     #[must_use]
     pub fn plan(&self, now: u64) -> Plan {
         match (self.wanted(now), self.handed) {
-            (true, false) => Plan::Hand,
+            (true, false) if self.lost.as_ref().is_none_or(|pace| pace.due(now)) => Plan::Hand,
             (false, true) => Plan::Close,
             _ => Plan::Nothing,
         }

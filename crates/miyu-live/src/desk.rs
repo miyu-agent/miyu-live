@@ -47,6 +47,7 @@ use crate::scene::{self, Venue};
 use crate::stage::Reopen;
 use crate::turns::{Senders, Turns};
 
+pub use gone::GONE;
 pub use inbox::{Inbox, Next, Signal};
 
 /// 没有事的时候多久看一次关了没有。
@@ -276,7 +277,7 @@ impl Desk {
 
     /// 记一条；要判的照规矩判（判完要接的照先后告诉引擎），别的马上告诉引擎。
     pub fn handle(&mut self, entry: &Entry) {
-        if !lock(&self.air).is_handed() {
+        if !lock(&self.air).takes(self.clock.now_ms()) {
             lock(&self.watch).off_air += 1;
             return;
         }
@@ -443,10 +444,7 @@ impl Desk {
             "no_scene" => {}
             _ => return Sent::Failed,
         }
-        self.count(|tally| tally.rescened += 1);
-        if let Err((why, _)) = scene::hand_over(&self.core, &self.venue, &self.banned) {
-            self.log
-                .note_now("rescene", json!({"error": format!("{why:?}")}));
+        if !self.hand_again() {
             return Sent::Failed;
         }
         match scene::engine(&self.core, "write", params) {

@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use super::{Desk, lock};
+use super::{Desk, GONE, lock};
 use crate::air::Plan;
 use crate::bench::Bench;
-use crate::stage::Handed;
+use crate::scene::{self, Refused};
+use crate::stage::{Handed, OnError};
 
 impl Desk {
     /// 照在不在播交、关场景。没有重开的办法的（只有测试里直接造的）不管。
@@ -24,9 +25,60 @@ impl Desk {
         if lock(&self.air).plan(now) == Plan::Nothing {
             return;
         }
-        let done = reopen.air(&self.core, &self.inbox, &self.venue, &self.banned, now);
-        if done == Handed::Off {
-            self.drop_waiting();
+        let lost = lock(&self.air).is_lost();
+        match reopen.air(&self.core, &self.inbox, &self.venue, &self.banned, now) {
+            Handed::On if lost => self.count(|tally| tally.rescened += 1),
+            Handed::Off => self.drop_waiting(),
+            Handed::Gone => self.hand_reopened(now),
+            Handed::On | Handed::Nothing | Handed::Stopped => {}
+        }
+    }
+
+    /// 要交的时候直播会话没有了（被删了，施工 LV-67）：重开，把新的交过去。新的也说没有的不接着开，隔一会儿再试。
+    fn hand_reopened(&mut self, now: u64) {
+        if !self.gone() {
+            return;
+        }
+        let Some(reopen) = self.reopen.as_ref() else {
+            return;
+        };
+        let again = reopen.air(&self.core, &self.inbox, &self.venue, &self.banned, now);
+        if again == Handed::Gone {
+            let why = Refused::Core {
+                method: "conversation.scene".into(),
+                code: GONE.into(),
+                message: String::new(),
+            };
+            reopen.put_off(&self.air, now, why);
+        }
+    }
+
+    /// `conversation.write` 回了 `no_scene`（引擎重启过，场景没有了）：重交一次，交成了是 `true`。交不成的照丢了场景的节奏再
+    /// 试（施工 LV-67）；已经在照那个节奏等着的不另试，来一条弹幕试一次就成了刷。
+    pub(super) fn hand_again(&self) -> bool {
+        if lock(&self.air).is_lost() {
+            return false;
+        }
+        self.count(|tally| tally.rescened += 1);
+        match scene::hand_over(&self.core, &self.venue, &self.banned) {
+            Ok(_) => {
+                lock(&self.air).set_handed(true);
+                true
+            }
+            Err((why, handed)) => {
+                self.log
+                    .note_now("rescene", json!({"error": format!("{why:?}")}));
+                if handed {
+                    let _ = scene::close(&self.core, &self.venue);
+                }
+                let mut air = lock(&self.air);
+                let lost = air.handed_time().is_some_and(|time| air.lose(time));
+                // 会话没有了的不等：下一圈就去重开。
+                if lost && !scene::session_gone(&why) {
+                    let _ = air.not_handed(self.clock.now_ms(), OnError::Refused(why));
+                }
+                false
+            }
         }
     }
 

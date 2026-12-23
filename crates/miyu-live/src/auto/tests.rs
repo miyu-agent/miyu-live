@@ -295,3 +295,23 @@ fn the_same_reason_is_logged_once_every_five_minutes() {
             .is_some()
     );
 }
+
+/// 引擎重新就绪了（施工 LV-67）：因为它没就绪在等的马上就试，再不成的接着翻倍；别的原因照旧等。
+#[test]
+fn an_engine_that_is_back_is_tried_at_once() {
+    let mut auto = Auto::default();
+    auto.plan(0, Some(A), None);
+    auto.failed(0, no_engine());
+    auto.failed(3_000, no_engine());
+    assert_eq!(auto.plan(3_001, Some(A), None), Plan::Nothing);
+    auto.engine_back();
+    assert_eq!(auto.plan(3_001, Some(A), None), Plan::Open(A));
+    auto.failed(3_001, no_engine());
+    assert_eq!(auto.plan(15_000, Some(A), None), Plan::Nothing);
+    assert_eq!(auto.plan(15_001, Some(A), None), Plan::Open(A));
+    let mut auto = Auto::default();
+    auto.plan(0, Some(A), None);
+    auto.failed(0, refused());
+    auto.engine_back();
+    assert_eq!(auto.plan(1, Some(A), None), Plan::Nothing);
+}

@@ -65,6 +65,9 @@ impl Reopen {
                     now.venue = venue.clone();
                     now.sandbox = settings.sandbox;
                     now.sandbox_failed = None;
+                    if hand {
+                        lock(&now.air).set_handed(true);
+                    }
                 }
                 Reopened::New(venue)
             }

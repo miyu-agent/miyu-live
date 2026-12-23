@@ -3,7 +3,8 @@
 //! - 记行的那一头每转一圈问一次共用的 [`Air`]，该做的叫 [`Reopen::air`]：拿和 `on`、`off`、换房间、重开同一把先后的锁
 //!   （拿到锁以后排队已经关了的什么都不做），再问一次（别的线程可能已经做了），照 `on` 的第 2、3 步交场景（带同一份禁词）
 //!   或者照 `off` 的那一步关场景，连接留着。交不成的：关掉（同 `off`），交给重开不成的那个钩子，服务照自己开的那一套排
-//!   重试（同 `reopen.rs`）。
+//!   重试（同 `reopen.rs`）。丢了场景在重交的（`lost.rs`，施工 LV-67）不关：连接、「人手动开的」都留着，隔一会儿再试；会话
+//!   没有了的交回 [`Handed::Gone`]，记行的那一头照被删了重开。
 //! - 已经自己连着同一个直播间的 `on`（[`Stage::force`]）：场景还没交的马上交，交成了改成人手动开的；交不成的什么都不改、
 //!   交回原因，连接照旧。
 //!
@@ -18,7 +19,7 @@ use super::{Aired, OnError, Reopen, Running, Stage, close, lock, stop};
 use crate::air::{Air, Plan};
 use crate::desk::Inbox;
 use crate::eventlog::EventLog;
-use crate::scene::{self, Venue};
+use crate::scene::{self, Refused, Venue};
 
 /// [`Reopen::air`] 做了什么。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,8 @@ pub enum Handed {
     Nothing,
     /// 交不成、关掉了（同 `off`），或者直播已经关了：记行的那一头不再交东西。
     Stopped,
+    /// 直播会话没有了（被删了）：记行的那一头去重开（施工 LV-67）。
+    Gone,
 }
 
 /// 后台日志记一条 `air`，叫钩子。
@@ -144,6 +147,13 @@ impl Reopen {
                     if handed {
                         close(core, &self.log, venue);
                     }
+                    if scene::session_gone(&why) {
+                        return Handed::Gone;
+                    }
+                    if lock(&air).is_lost() {
+                        self.put_off(&air, now, why);
+                        return Handed::Nothing;
+                    }
                     // 原因记在服务的 `auto` 那一条里（同一个原因不是每次都记）。
                     let why = OnError::Refused(why);
                     let previous = lock(&self.running).take();
@@ -157,6 +167,16 @@ impl Reopen {
                     Handed::Stopped
                 }
             },
+        }
+    }
+    /// 丢了的场景这一次没重交成：排下一次；要记日志的记一条 `scene`（同一个原因不是每次都记）。
+    pub fn put_off(&self, air: &Mutex<Air>, now: u64, why: Refused) {
+        let note = lock(air).not_handed(now, OnError::Refused(why));
+        if let Some(note) = note {
+            self.log.note_now(
+                "scene",
+                json!({"why": note.code, "retry_in_ms": note.retry_in_ms}),
+            );
         }
     }
 }

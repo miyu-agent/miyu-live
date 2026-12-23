@@ -33,6 +33,8 @@ pub(super) struct Keep {
     auto: Mutex<Auto>,
     /// 不带 `--now` 的 `on` 新连上时，最多等多久读到在不在播再回话（毫秒，`on.rs`；测试里是 0，要的自己设）。
     pub(super) on_wait_ms: AtomicU64,
+    /// 听总线、隔一会儿问引擎场景还在不在（施工 LV-67，`bus.rs`）。
+    pub(super) listen: super::bus::Listen,
 }
 
 impl Keep {
@@ -41,7 +43,12 @@ impl Keep {
             clock,
             auto: Mutex::new(Auto::default()),
             on_wait_ms: AtomicU64::new(super::on::WAIT_MS),
+            listen: super::bus::Listen::default(),
         }
+    }
+
+    pub(super) fn now_ms(&self) -> u64 {
+        self.clock.now_ms()
     }
 
     /// 停住了没有（测试看 `off` 走到了哪一步）。
@@ -52,12 +59,20 @@ impl Keep {
 }
 
 impl Service {
-    /// 包就绪以后的线程（`Extension::ready`）：马上问一次，以后每秒一次，一直到进程结束。
+    /// 包就绪以后的线程（`Extension::ready`）：马上转一圈（[`Service::beat`]），以后每秒一圈，对话引擎刚就绪的不等那一秒
+    /// （施工 LV-67），一直到进程结束。
     pub(super) fn keep_on(&self, core: &Core) {
+        let mut rung = false;
         loop {
-            self.tick(core);
-            std::thread::sleep(TICK);
+            self.beat(core, rung);
+            rung = self.keep.listen.bell.wait(TICK);
         }
+    }
+
+    /// 对话引擎刚就绪（施工 LV-67）：因为它没就绪在等着重连的、丢了场景在等着重交的，都马上就试。
+    pub(super) fn engine_back(&self) {
+        lock(&self.keep.auto).engine_back();
+        self.stage.engine_back();
     }
 
     /// 问一次「现在该做什么」、照做。

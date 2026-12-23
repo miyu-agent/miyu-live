@@ -15,8 +15,10 @@ use serde_json::{Map, Value, json};
 use crate::login::{Passport, Vault};
 use crate::source::{Opener, Source};
 
+mod engine;
 mod held;
 
+pub use engine::FakeEngine;
 pub use held::{HeldCore, Hold};
 
 /// 一个假核心和连着它的 `Core`：`venue.session` 交 `s1`（新造的），`session.send` 交递增的序号（从 10 起），

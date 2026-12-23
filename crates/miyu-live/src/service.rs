@@ -155,6 +155,7 @@ impl Service {
             }
             Ok(json!({}))
         });
+        self.listen(ext);
         let service = Arc::clone(self);
         ext.on_config(move |changed, core| {
             sandbox::pushed(&service.stage, core, changed);
@@ -467,6 +468,7 @@ fn login_tool() -> Tool {
         .display_name(json!({"zh": "直播平台扫码登录", "en": "Live platform login", "ja": "配信プラットフォームにログイン"}))
 }
 
+mod bus;
 mod keep;
 mod on;
 #[cfg(test)]

@@ -1,6 +1,8 @@
 //! 在不在播的状态机（施工 LV-64）：连上时读到的、开播、下播、10 秒里又开播、人手动开的、读不到的。
 
 use super::{Air, Heard, Plan, SETTLE_MS, View};
+use crate::scene::Refused;
+use crate::stage::OnError;
 
 /// 自己连的、还没连上：不交，`status` 说还不知道。
 #[test]
@@ -89,4 +91,66 @@ fn the_settle_time_can_be_changed_in_tests() {
     air.set_handed(true);
     air.heard(7, Heard::Off);
     assert_eq!(air.plan(7), Plan::Close);
+}
+
+fn no_engine() -> OnError {
+    OnError::Refused(Refused::NoEngine)
+}
+
+/// 场景丢了（施工 LV-67）：该交着的马上重交；重交不成的等 3 秒、6 秒；引擎重新就绪的马上就试；交成了从头算。
+#[test]
+fn a_lost_scene_is_handed_over_again_at_the_retry_pace() {
+    let mut air = Air::forced();
+    let time = air.handed_time().unwrap();
+    assert!(air.lose(time));
+    assert!(air.is_lost());
+    assert_eq!((air.handed_time(), air.plan(0)), (None, Plan::Hand));
+    assert!(air.takes(0), "chat is still recorded");
+    let note = air.not_handed(0, no_engine()).unwrap();
+    assert_eq!((note.code, note.retry_in_ms), ("no_engine", 3_000));
+    assert_eq!(air.plan(2_999), Plan::Nothing);
+    assert_eq!(air.plan(3_000), Plan::Hand);
+    assert_eq!(air.not_handed(3_000, no_engine()), None, "said already");
+    assert_eq!(air.plan(8_999), Plan::Nothing);
+    air.engine_back();
+    assert_eq!(air.plan(3_001), Plan::Hand);
+    air.set_handed(true);
+    assert!(!air.is_lost());
+    assert_eq!(air.plan(3_001), Plan::Nothing);
+    let refused = OnError::Refused(Refused::Busy);
+    let time = air.handed_time().unwrap();
+    assert!(air.lose(time));
+    assert_eq!(air.not_handed(0, refused).unwrap().retry_in_ms, 3_000);
+    air.engine_back();
+    assert_eq!(air.plan(1), Plan::Nothing, "busy is not about being ready");
+}
+
+/// 问引擎的那一下里别处已经重交过、关过的，答回来的「没有场景」不算。
+#[test]
+fn an_answer_from_before_the_scene_was_handed_over_again_does_not_count() {
+    let mut air = Air::forced();
+    let asked_at = air.handed_time().unwrap();
+    air.set_handed(true);
+    assert!(!air.lose(asked_at));
+    assert!(air.is_handed());
+    let asked_at = air.handed_time().unwrap();
+    air.set_handed(false);
+    assert!(!air.lose(asked_at));
+    assert!(!air.is_lost());
+}
+
+/// 丢了的时候没在播：不接回去。
+#[test]
+fn a_lost_scene_stays_away_while_not_live() {
+    let mut air = Air::waiting();
+    air.heard(0, Heard::Live);
+    air.set_handed(true);
+    air.heard(5, Heard::Off);
+    let time = air.handed_time().unwrap();
+    assert!(air.lose(time));
+    assert_eq!(air.plan(6), Plan::Nothing);
+    assert!(!air.takes(6));
+    assert_eq!(air.plan(5 + SETTLE_MS), Plan::Nothing);
+    air.heard(20_000, Heard::Live);
+    assert_eq!(air.plan(20_000), Plan::Hand);
 }
