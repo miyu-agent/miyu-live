@@ -68,8 +68,9 @@ pub fn code(error: &CoreError) -> String {
 
 fn refused(method: &str, error: &CoreError) -> Refused {
     match code(error).as_str() {
-        // `not_ready`：宿主的引擎还没起来（LV-9 第六节「总线约定里我补充的细节」第 1 条）。
-        "no_provider" | "unregistered" | "not_exported" | "package_not_running" | "not_ready" => {
+        // 前四个是核心回的（逐个对过核心的源码，施工 LV-66）：程序没连着、方法还没登记、没有包提供、那一版没有交出来。
+        // `not_ready` 是引擎自己的码：引擎还没起来（LV-9 第六节「总线约定里我补充的细节」第 1 条）。
+        "program_not_running" | "unregistered" | "no_provider" | "not_exported" | "not_ready" => {
             Refused::NoEngine
         }
         "busy" => Refused::Busy,
@@ -255,3 +256,6 @@ pub fn close(core: &Core, venue: &Venue) -> Result<(), Refused> {
     .map(drop)
     .map_err(|error| refused("conversation.scene", &error))
 }
+
+#[cfg(test)]
+mod tests;

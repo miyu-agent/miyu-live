@@ -257,6 +257,29 @@ fn it_retries_until_the_engine_is_ready() {
     assert_eq!(rig.venues().len(), 3, "nothing more once on");
 }
 
+/// 直播包比引擎先起来（软件包更新时就是这样，施工 LV-66）：引擎的程序还没连上核心，向它要叫法回 `program_not_running`；
+/// 3 秒以后再试就连上了，不是 30 秒。
+#[test]
+fn an_engine_program_still_starting_is_tried_again_in_3_seconds() {
+    let rig = rig("svc-auto-starting", &json!({"live.room": "90001"}), false);
+    rig.core.answer("bus.call", |_| {
+        Err(json!({"code": -32010, "message": "Program not running.",
+                   "data": {"reason": "program_not_running"}}))
+    });
+    rig.start();
+    wait_for("the first try", || rig.status()["why"].is_string());
+    let status = rig.status();
+    assert_eq!(
+        (status["retry_in_ms"].clone(), status["why"].clone()),
+        (json!(3000), json!("no_engine")),
+        "{status}"
+    );
+    crate::testing::plain_engine(&rig.core);
+    rig.advance(3_000);
+    wait_for("handed over", || rig.scenes().len() == 1);
+    assert_eq!(rig.status()["on"], true);
+}
+
 /// 推送把房间号改成另一个：关了旧的、开了新的；推送清空（`null`）：关了，时间往后走也不开；填上：马上开；空字符串：关了。
 #[test]
 fn a_pushed_room_switches_and_a_cleared_room_closes() {
