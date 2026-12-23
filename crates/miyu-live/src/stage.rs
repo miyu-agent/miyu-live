@@ -1,7 +1,8 @@
 //! `on` 和 `off`（施工 LV-10 第三节乙）。`on` 照先后做，哪一步不成就停下、把已经做的收回、交回原因：
 //!
 //! 1. 造会话（[`scene::open`]）。会话本来就留着，不收回。新造的、找回的没起过标题的起一个固定的标题（[`title`]，
-//!    施工 LV-40 补）；被拒的记进后台日志，照常往下开。
+//!    施工 LV-40 补）；被拒的记进后台日志，照常往下开。会话的对话模型也在这里照设置设好（[`SessionModel`]，施工 LV-65），
+//!    同样不挡着往下开。
 //! 2. 交场景（带禁词，`plain_after_ms` 交 0）、3. 报插件（[`scene::hand_over`]）。插件报不上、引擎太旧：关场景。
 //! 4. 起弹幕的连接（[`Opener`]）。起不来：关场景。
 //! 5. 起两个线程：弹幕的那一头（[`Pump`]，事件进筛子）和记行的那一头（[`Desk`]，不付费的观众弹幕判接不接、照先后
@@ -18,7 +19,8 @@
 //! [`Stage::when_reopen_fails`] 的钩子去排重试。
 //!
 //! 开着的时候配置的沙盒开关改了：马上用 `session.configure` 改直播会话的（[`Stage::set_sandbox`]，施工 LV-28 乙）；
-//! 接弹幕的规矩改了：马上交给记行的那一头（[`Stage::set_rules`]，施工 LV-35 丙）。
+//! 接弹幕的规矩改了：马上交给记行的那一头（[`Stage::set_rules`]，施工 LV-35 丙）；对话模型改了：马上给直播会话设上
+//! （[`Stage::set_model`]，施工 LV-65）。
 //!
 //! 在不在播（施工 LV-64，[`crate::air`]）：`on` 是人明确要开，照上面的先后马上交场景，之后不管在不在播都交着
 //! （[`Air::forced`]）。自己连（[`Stage::connect`]）走同一条路，只是第 2、3 步换成向引擎要 AI 的叫法（给筛子，
@@ -39,6 +41,7 @@ use crate::clock::Clock;
 use crate::desk::{Desk, Inbox, Signal, Tally};
 use crate::eventlog::EventLog;
 use crate::judge::{LoadError, Referee};
+use crate::model::SessionModel;
 use crate::pump::{Pump, Watch};
 use crate::reply::Rules;
 use crate::scene::{self, Refused, TooMuch, Venue};
@@ -94,6 +97,8 @@ pub struct Snapshot {
     pub sandbox_failed: Option<String>,
     /// 在不在播、是不是人手动开的（施工 LV-64）。
     pub air: View,
+    /// 不可用、直播会话已经改用默认的那个对话模型（施工 LV-65）。
+    pub model_gone: Option<String>,
 }
 
 /// 直播间开着没有。
@@ -110,6 +115,8 @@ pub struct Stage {
     standing: Arc<Standing>,
     /// 开播交了场景、下播关了场景以后叫的（服务装上，下播时清空字幕，施工 LV-64）。
     aired: Arc<Mutex<Option<Aired>>>,
+    /// 直播会话照设置用哪个对话模型（施工 LV-65）。
+    model: Arc<SessionModel>,
 }
 
 /// 重开不成以后叫的钩子：参数是为什么没开成。
@@ -128,6 +135,7 @@ impl Stage {
     pub fn new(opener: Arc<dyn Opener>, log: Arc<EventLog>, clock: Arc<dyn Clock>) -> Stage {
         Stage {
             opener,
+            model: Arc::new(SessionModel::new(Arc::clone(&log))),
             log,
             clock,
             running: Arc::new(Mutex::new(None)),
@@ -152,6 +160,7 @@ impl Stage {
             log: Arc::clone(&self.log),
             standing: Arc::clone(&self.standing),
             aired: Arc::clone(&self.aired),
+            model: Arc::clone(&self.model),
         }
     }
 
@@ -220,10 +229,7 @@ impl Stage {
         if let Some(previous) = running.take() {
             self.stop(core, previous);
         }
-        let state = self.log.path().and_then(std::path::Path::parent);
-        let (venue, created) =
-            scene::open(core, room, settings, state, &self.standing).map_err(OnError::Refused)?;
-        entitle(core, &self.log, &venue, created, state);
+        let (venue, look) = self.open(core, room, settings)?;
         let names = self.hand_or_name(core, &venue, &settings.banned, forced)?;
         let logged_in = credentials.is_some();
         let source = match self.opener.open(room, credentials) {
@@ -301,6 +307,11 @@ impl Stage {
             budget,
             air,
         });
+        drop(running);
+        // 直播已经开好了再看，不拖慢开直播，也不拿着锁。
+        if look {
+            self.model.check(core, &venue.session);
+        }
         Ok(venue)
     }
 
@@ -368,6 +379,7 @@ impl Stage {
             sandbox: now.sandbox,
             sandbox_failed: now.sandbox_failed.clone(),
             air: lock(&now.air).view(),
+            model_gone: self.model.gone(),
         })
     }
 

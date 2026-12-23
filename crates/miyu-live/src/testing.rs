@@ -40,6 +40,7 @@ pub fn rig_with(config: Map<String, Value>) -> (FakeCore, Core) {
         Ok(json!({"session": "s1", "created": true}))
     });
     core.answer("session.note", |_| Ok(json!({"events": [1]})));
+    core.answer("session.configure", |_| Ok(json!({})));
     core.answer("session.set_meta", |_| Ok(json!({})));
     core.answer("venue.plugins", |_| Ok(json!({})));
     let seq = AtomicU64::new(10);

@@ -18,10 +18,10 @@ const MANIFEST: &str = concat!(
     "/../../package/live/package.toml"
 );
 
-/// 十三项（施工 LV-44 戊加了字幕的宽度，LV-49 乙加了判断用的模型，LV-50 加了思考程度）：键（前缀后面的）、类型、默认值（清单里原样的写法，不写的是 `None`）、中文名字。施工 LV-35 丙的表把判断时的
+/// 十四项（施工 LV-44 戊加了字幕的宽度，LV-49 乙加了判断用的模型，LV-50 加了思考程度，LV-65 加了对话模型）：键（前缀后面的）、类型、默认值（清单里原样的写法，不写的是 `None`）、中文名字。施工 LV-35 丙的表把判断时的
 /// 两项写成 `reply.persona`、`reply.named`；核心的 `shown_when` 只能挂在节上、不能指向这一节里面的项，所以它们单独一节
 /// `judge`（交回里写明了这一处和施工单不一样）。
-const ITEMS: [(&str, &str, Option<&str>, &str); 13] = [
+const ITEMS: [(&str, &str, Option<&str>, &str); 14] = [
     ("room", "text", None, "直播间号"),
     (
         "reply.judge",
@@ -47,6 +47,7 @@ const ITEMS: [(&str, &str, Option<&str>, &str); 13] = [
     ),
     ("chat.banned", "list", None, "禁词"),
     ("subtitle.width", "int", Some("20"), "字幕每行最多多少个字"),
+    ("session.model", "model", None, "对话模型"),
     ("session.persona", "persona", None, "人格"),
     ("session.preset", "preset", None, "预设"),
     ("session.sandbox", "bool", Some("false"), "沙盒"),
@@ -184,7 +185,7 @@ fn quoted(text: &str) -> String {
 /// 设置的表头照施工单的顺序：直播间号，然后每一节的表在这一节的几项前面；没有别的设置（以前平铺的键、「说话的节奏」
 /// 那一节都没有了）。
 #[test]
-fn the_settings_are_the_eleven_items_in_five_sections() {
+fn the_settings_are_the_fourteen_items_in_five_sections() {
     let all = manifest();
     let package = all.iter().find(|table| table.head == "package").unwrap();
     assert_eq!(package.get("prefix"), Some(quoted(PREFIX).as_str()));
@@ -203,7 +204,7 @@ fn the_settings_are_the_eleven_items_in_five_sections() {
         );
     }
     assert_eq!(heads, want);
-    assert_eq!(heads.len(), 18);
+    assert_eq!(heads.len(), 19);
     assert!(
         heads.iter().all(|head| !head.starts_with("pace")),
         "{heads:?}"
@@ -276,6 +277,7 @@ fn every_item_in_the_manifest_is_read() {
         ("judge.effort", json!("high")),
         ("chat.thank_from", json!(2.5)),
         ("chat.banned", json!(["坏词"])),
+        ("session.model", json!("sample-provider/sample-model")),
         ("session.persona", json!("p1")),
         ("session.preset", json!("x")),
         ("session.sandbox", json!(true)),

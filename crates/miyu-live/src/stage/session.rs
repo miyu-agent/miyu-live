@@ -1,14 +1,32 @@
-//! 开着的时候对直播会话做的两件事，从 `stage.rs` 挪过来（施工 LV-64 挪的，没有改）：主线被清空以后补记直播的说明
-//! （[`Stage::cleared`]，施工 LV-52、LV-56），配置的沙盒开关改了马上改直播会话的（[`Stage::set_sandbox`]，施工 LV-28 乙）。
+//! 开着的时候对直播会话做的几件事，从 `stage.rs` 挪过来（施工 LV-64 挪的，没有改）：主线被清空以后补记直播的说明
+//! （[`Stage::cleared`]，施工 LV-52、LV-56），配置的沙盒开关改了马上改直播会话的（[`Stage::set_sandbox`]，施工 LV-28 乙）；
+//! 施工 LV-65 加了对话模型改了马上设（[`Stage::set_model`]），开的时候造会话的那一步（[`Stage::open`]）也从 `stage.rs` 挪过来。
 
 use miyu_ext::Core;
 use serde_json::{Value, json};
 
-use super::{Stage, lock};
+use super::{OnError, Stage, entitle, lock};
 use crate::desk::Signal;
-use crate::scene;
+use crate::scene::{self, Venue};
+use crate::settings::Settings;
 
 impl Stage {
+    /// `on` 的第 1 步：造会话（或者找回来），照设置设好对话模型（施工 LV-65），起标题。一起交回开好以后要不要再看一眼选的对话
+    /// 模型还在不在（[`crate::model::SessionModel::check`]）。
+    pub(super) fn open(
+        &self,
+        core: &Core,
+        room: u64,
+        settings: &Settings,
+    ) -> Result<(Venue, bool), OnError> {
+        let state = self.log.path().and_then(std::path::Path::parent);
+        let (venue, created) =
+            scene::open(core, room, settings, state, &self.standing).map_err(OnError::Refused)?;
+        let look = self.model.opened(core, &venue.session, created);
+        entitle(core, &self.log, &venue, created, state);
+        Ok((venue, look))
+    }
+
     /// 对话引擎推来主线被清空了（`{"kind": "cleared", "session"}`，施工 LV-52，语音仓库 LV-9 第二节的约定）：是现在开着的直播
     /// 会话的，重新记一次直播的说明（`intro.json` 的指纹照旧，记的还是同一段）。这个会话的说明是带着 `keep` 记进去、核心收了的
     /// 不补：核心自己补回来，再记会有两份（施工 LV-56，核心 KF-1）。不是现在的会话的、直播关着的不理；被拒的记进后台日志，不重试
@@ -48,6 +66,22 @@ impl Stage {
                 "core",
                 json!({"method": "session.note", "code": scene::code(&error), "message": error.message}),
             ),
+        }
+    }
+
+    /// 设置里的对话模型改了（施工 LV-65）：开着的当场照新的给直播会话设上，下一次回答生效，不另开会话；关着的什么都不做（下一次
+    /// 开的时候照记录对）。会话被删了的交给记行的那一头重开（施工 LV-48 丁），重开的会话照现在的设置设。调核心的时候不拿着锁。
+    pub fn set_model(&self, core: &Core) {
+        let Some(session) = lock(&self.running)
+            .as_ref()
+            .map(|now| now.venue.session.clone())
+        else {
+            return;
+        };
+        if self.model.changed(core, &session).is_err()
+            && let Some(now) = lock(&self.running).as_ref()
+        {
+            now.inbox.signal(Signal::Gone(session));
         }
     }
 

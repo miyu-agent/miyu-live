@@ -3,8 +3,8 @@
 
 use super::{SLIDERS, Table, manifest, quoted};
 
-/// 这几项的中文说明照施工单原文（沙盒的照施工 LV-41 己）。
-const DESCRIPTIONS: [(&str, &str); 8] = [
+/// 这几项的中文说明照施工单原文（沙盒的照施工 LV-41 己，对话模型的照施工 LV-65）。
+const DESCRIPTIONS: [(&str, &str); 9] = [
     (
         "judge.effort",
         "判断用的模型思考多少。档位是所选模型自己的；不思考最快，思考得多的档位判一次可能超过 10 秒的时限，超时的弹幕照判不了处理。",
@@ -32,6 +32,10 @@ const DESCRIPTIONS: [(&str, &str); 8] = [
     (
         "reply.budget",
         "每分钟最多处理这么多条弹幕，超出的直接丢掉，AI 看不到。礼物、醒目留言和主播自己发的弹幕不计入。",
+    ),
+    (
+        "session.model",
+        "不选择时跟随默认的对话模型，默认的更换之后，下一次回答就使用新的。",
     ),
     (
         "session.sandbox",
@@ -102,8 +106,8 @@ fn the_descriptions_fit_the_settings_page() {
     }
     assert_eq!(
         checked,
-        8 * 3 + 2 * 3,
-        "eight items, two choices, three languages"
+        9 * 3 + 2 * 3,
+        "nine items, two choices, three languages"
     );
     assert_eq!(width("AI 看不到。"), 3 + 8);
     for (key, description) in DESCRIPTIONS {

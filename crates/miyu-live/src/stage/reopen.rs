@@ -18,6 +18,7 @@ use serde_json::json;
 use super::{Aired, Failed, OnError, Running, close, entitle, lock, stop};
 use crate::desk::Inbox;
 use crate::eventlog::EventLog;
+use crate::model::SessionModel;
 use crate::scene::{self, Venue};
 use crate::settings::Settings;
 use crate::standing::Standing;
@@ -31,6 +32,8 @@ pub struct Reopen {
     pub(super) standing: Arc<Standing>,
     /// 照在不在播交了、关了场景以后叫的钩子（施工 LV-64，`air.rs`）。
     pub(super) aired: Arc<Mutex<Option<Aired>>>,
+    /// 直播会话照设置用哪个对话模型（施工 LV-65）。
+    pub(super) model: Arc<SessionModel>,
 }
 
 /// [`Reopen::run`] 的结果。
@@ -83,7 +86,7 @@ impl Reopen {
         }
     }
 
-    /// 照 `on` 的第 1 到 3 步开一个新的会话：造会话、记说明、起标题（被拒的记日志照开）、交场景、报插件（`hand` 是假的
+    /// 照 `on` 的第 1 到 3 步开一个新的会话：造会话、记说明、设对话模型、起标题（被拒的记日志照开）、交场景、报插件（`hand` 是假的
     /// 不交，施工 LV-64）。
     fn open(
         &self,
@@ -95,6 +98,8 @@ impl Reopen {
         let state = self.log.path().and_then(Path::parent);
         let (venue, created) =
             scene::open(core, room, settings, state, &self.standing).map_err(OnError::Refused)?;
+        // 删掉的会话找不回来，重开的都是新造的，不用再看选的模型还在不在。
+        let _ = self.model.opened(core, &venue.session, created);
         entitle(core, &self.log, &venue, created, state);
         if !hand {
             return Ok(venue);

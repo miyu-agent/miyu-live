@@ -28,13 +28,14 @@ fn on_hands_the_banned_words_over_and_checks_the_count() {
         [
             "venue.session",
             "session.note",
+            "session.configure",
             "session.set_meta",
             "bus.call:scene:true",
             "bus.call:status",
             "venue.plugins"
         ]
     );
-    let scene = calls(&core)[3].1.clone();
+    let scene = calls(&core)[4].1.clone();
     assert_eq!(
         scene["params"]["banned"],
         json!(["样本禁词甲", "样本禁词乙"])
@@ -43,7 +44,7 @@ fn on_hands_the_banned_words_over_and_checks_the_count() {
     let (core, client) = rig();
     let stage = super::stage(&room);
     stage.on(&client, Some(1), &with(&[]), None).unwrap();
-    let scene = calls(&core)[3].1.clone();
+    let scene = calls(&core)[4].1.clone();
     assert!(scene["params"].get("banned").is_none(), "{scene}");
     stage.off(&client);
 }
@@ -91,6 +92,7 @@ fn an_old_engine_fails_on_and_is_not_retried_without_the_words() {
         [
             "venue.session",
             "session.note",
+            "session.configure",
             "session.set_meta",
             "bus.call:scene:true"
         ],
@@ -109,6 +111,7 @@ fn an_old_engine_fails_on_and_is_not_retried_without_the_words() {
             [
                 "venue.session",
                 "session.note",
+                "session.configure",
                 "session.set_meta",
                 "bus.call:scene:true",
                 "bus.call:status",

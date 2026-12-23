@@ -91,11 +91,12 @@ These are all the settings of the live package. You can change each one under `P
 | Thank gifts from (yuan) | `live.chat.thank_from` | 1.0 | When gifts from one viewer add up to this amount, the AI thanks that viewer by name; smaller amounts are summed up together. |
 | Banned words | `live.chat.banned` | empty | See "How chat is handled" below. At most 2000 words, each up to 64 characters. |
 | Characters per subtitle line | `live.subtitle.width` | 20 | Up to this many Chinese characters per line in the subtitle files (two letters count as one); the rest wraps. 0 means no wrapping. |
+| Chat model | `live.session.model` | not chosen | The chat model the live session uses. When not chosen, the default chat model is used, and after the default changes, the next reply uses the new one. If the chosen model becomes unavailable (for example, its provider was deleted), the live session switches to the default chat model, and `miyu live status` says so. |
 | Persona | `live.session.persona` | not chosen | The persona used when the live session is created; the default persona when not chosen. |
 | Preset | `live.session.preset` | not chosen | The preset used when the live session is created; the default preset when not chosen. |
 | Sandbox | `live.session.sandbox` | off | See "Permissions" below. |
 
-The four items in the `When the model decides` section only appear when `Whether to answer a chat message` is set to `The model decides`. The room number, the sandbox, the items about answering and deciding, the chat handled per minute and the subtitle width take effect as soon as you change them; the gift amount for thanks and the banned words take effect the next time the room is connected; the persona and the preset are used when the live session is created.
+The four items in the `When the model decides` section only appear when `Whether to answer a chat message` is set to `The model decides`. The room number, the chat model, the sandbox, the items about answering and deciding, the chat handled per minute and the subtitle width take effect as soon as you change them; the gift amount for thanks and the banned words take effect the next time the room is connected; the persona and the preset are used when the live session is created. Changing the chat model does not start a new live session; you can also change the live session's model by itself in the terminal interface or the web interface, and whichever was changed last applies.
 
 ## Permissions
 

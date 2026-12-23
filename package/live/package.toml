@@ -31,8 +31,8 @@ about = { en = "Bring a live room into a conversation", zh = "把直播间接进
 args = ["serve"]
 start = "always"
 # act_for_external：造 live 场所的会话、替观众记旁听；packages.call：调 conversation.scene、conversation.write；
-# tools：本机会话里扫码登录的工具 live_login；sessions.drive：只为给直播会话起固定的标题「直播间 <房间号>」
-# （session.set_meta，施工 LV-40 补）。不要 notify：不发系统通知。
+# tools：本机会话里扫码登录的工具 live_login；sessions.drive：给直播会话起固定的标题「直播间 <房间号>」
+# （session.set_meta，施工 LV-40 补）、设对话模型（session.configure，施工 LV-65）。不要 notify：不发系统通知。
 capabilities = ["act_for_external", "packages.call", "tools", "sessions.drive"]
 
 # 场所会话的平台：live:<房间号> 的群场所。owner：主播自己（弹幕里标了是主播的、引擎认出的主人的声音）。
@@ -190,6 +190,14 @@ description = { en = "Up to this many Chinese characters per subtitle line (two 
 
 [settings.session]
 name = { en = "Live session", zh = "直播会话", ja = "ライブ用セッション" }
+
+# 施工 LV-65：不选的跟随默认的对话模型（session.configure 的 model 写 null）；开着时改了，当场给直播会话设上，不另开会话。
+[settings.session.model]
+type = "model"
+layers = ["system"]
+applies = "now"
+name = { en = "Chat model", zh = "对话模型", ja = "会話モデル" }
+description = { en = "If you don't choose one, the default chat model is used. After the default changes, the next reply uses the new one.", zh = "不选择时跟随默认的对话模型，默认的更换之后，下一次回答就使用新的。", ja = "選択しない場合は既定の会話モデルに従います。既定のモデルを変更すると、次の返答から新しいモデルになります。" }
 
 [settings.session.persona]
 type = "persona"

@@ -20,6 +20,7 @@ mod judge;
 mod lines;
 mod lineup;
 mod login;
+mod model;
 mod pump;
 mod qrart;
 mod reply;

@@ -1,12 +1,12 @@
 //! 这个包的配置（清单里的 `live.*`，都可以不设）：直播间号；`reply` 一节（接弹幕）的要不要接、每分钟处理的弹幕，
 //! `judge` 一节（由模型判断时）的判断时带不带人格、点名的先不先判断；`chat` 一节（礼物和禁词）的致谢门槛、禁词；
-//! `session` 一节（直播会话）的人格、预设、沙盒开关（施工 LV-27：分了节，键是 `live.<节>.<名字>`；以前平铺的
+//! `session` 一节（直播会话）的对话模型（施工 LV-65）、人格、预设、沙盒开关（施工 LV-27：分了节，键是 `live.<节>.<名字>`；以前平铺的
 //! `live.rest` 这类旧键不认）。施工 LV-28 拿掉了「每次最多说多久」，配置里还留着的 `live.pace.say_max` 不读；施工 LV-30
 //! 拿掉了「回答之间的间隔」，留着的 `live.pace.rest` 也不读；施工 LV-35 拿掉了「话多话少」、把「每分钟给 AI 看的弹幕」
 //! 挪进了「接弹幕」，留着的 `live.pace.talk`、`live.pace.budget` 都不读。
 //!
 //! 配置在握手时交过来、改了推送过来（开发包的 `Core::config` 总是最新的），开的时候读一次；直播开着时沙盒开关改了，
-//! 马上改直播会话的（施工 LV-28 乙，[`crate::sandbox`]），接弹幕的规矩改了马上交给记行的那一头（施工 LV-35 丙，
+//! 马上改直播会话的（施工 LV-28 乙，[`crate::sandbox`]），对话模型改了也是（施工 LV-65，[`crate::model`]），接弹幕的规矩改了马上交给记行的那一头（施工 LV-35 丙，
 //! [`crate::reply`]），每分钟处理的弹幕改了马上换筛子的预算（施工 LV-41 乙），直播间号改了马上换、清空了马上关、
 //! 填上了马上开（施工 LV-40 甲，[`crate::auto`]），别的项照旧等下一次开。登录凭据不是配置，存在状态目录的文件里（[`crate::accounts`]）。
 
@@ -27,6 +27,8 @@ pub const PREFIX: &str = "live";
 pub struct Settings {
     /// 直播间号；没填、不是正整数的是 `None`。
     pub room: Option<u64>,
+    /// 直播会话用的对话模型（`<供应商>/<模型>` 或 `@<池>`，施工 LV-65）；没选的是 `None`，跟随默认的对话模型。
+    pub model: Option<String>,
     /// 会话用的人格，空的照核心的默认。
     pub persona: String,
     /// 会话用的预设，空的照核心的默认。
@@ -49,6 +51,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             room: None,
+            model: None,
             persona: String::new(),
             preset: String::new(),
             budget: 6,
@@ -71,6 +74,7 @@ const JUDGE_MODEL: &str = "judge.model";
 const JUDGE_EFFORT: &str = "judge.effort";
 const THANK_FROM: &str = "chat.thank_from";
 const BANNED: &str = "chat.banned";
+const MODEL: &str = "session.model";
 const PERSONA: &str = "session.persona";
 const PRESET: &str = "session.preset";
 const SANDBOX: &str = "session.sandbox";
@@ -84,6 +88,12 @@ fn key(name: &str) -> String {
 #[must_use]
 pub fn sandbox_changed(changed: &Map<String, Value>) -> bool {
     changed.contains_key(&key(SANDBOX))
+}
+
+/// 推来的改了的配置里有没有直播会话的对话模型这一项（施工 LV-65：开着时当场给直播会话设上）。
+#[must_use]
+pub fn model_changed(changed: &Map<String, Value>) -> bool {
+    changed.contains_key(&key(MODEL))
 }
 
 /// 推来的改了的配置里有没有接弹幕的规矩那几项之一（要不要接、判断时带人格、点名的先判断、判断用的模型、思考程度）。
@@ -152,6 +162,7 @@ impl Settings {
             .unwrap_or_default();
         Settings {
             room: room(&text(ROOM)),
+            model: Some(text(MODEL)).filter(|model| !model.is_empty()),
             persona: text(PERSONA),
             preset: text(PRESET),
             budget: config

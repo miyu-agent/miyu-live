@@ -176,6 +176,7 @@ fn not_live_at_connect_hands_nothing_over() {
         [
             "venue.session",
             "session.note",
+            "session.configure",
             "session.set_meta",
             "bus.call:status"
         ],

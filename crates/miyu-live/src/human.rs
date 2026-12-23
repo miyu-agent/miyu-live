@@ -71,6 +71,8 @@ pub enum Say {
     SandboxStillOn,
     /// 同上，直播会话的沙盒还关着。
     SandboxStillOff,
+    /// 设置里选的对话模型不可用，直播会话已经改成跟随默认（施工 LV-65）。
+    ModelGone,
     /// 接弹幕：由模型判断（施工 LV-35 戊）。
     ReplyModel,
     /// 接弹幕：都接。
@@ -279,6 +281,11 @@ fn three(say: Say) -> Three {
             "沙盒没有改成：{0}。现在这场直播里沙盒还是关着。",
             "The sandbox was not changed: {0}. In this live session the sandbox is still off.",
             "サンドボックスを変更できませんでした：{0}。このライブでは、サンドボックスはまだオフです。",
+        ],
+        Say::ModelGone => [
+            "选定的对话模型不可用，已改用默认的对话模型",
+            "The chosen chat model is not available; the default chat model is used instead",
+            "選択した会話モデルが使えないため、既定の会話モデルを使っています",
         ],
         Say::ReplyModel => [
             "接弹幕：由模型判断",

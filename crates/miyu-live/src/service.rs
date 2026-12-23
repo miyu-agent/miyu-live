@@ -4,9 +4,10 @@
 //! 给自己的命令行用的方法（不进 `[export]`，只有人的头调得到）：`on`、`off`、`status`、`login`、`logout`。总线上提供
 //! `stage.event`（对话引擎推来的字幕事件，收下就回）。AI 的工具 `live_login` 只在本机会话里给。
 //!
-//! 推来的配置看直播间号、沙盒开关、接弹幕的规矩和每分钟处理的弹幕：直播间号改了马上换、清空了马上关、填上了马上开
+//! 推来的配置看直播间号、沙盒开关、对话模型、接弹幕的规矩和每分钟处理的弹幕：直播间号改了马上换、清空了马上关、填上了马上开
 //! （施工 LV-40 甲）；直播开着时马上改直播会话的沙盒（[`crate::sandbox`]，施工 LV-28 乙）、马上把新的规矩交给记行的
-//! 那一头（[`crate::reply`]，施工 LV-35 丙）、马上换筛子的预算（施工 LV-41 乙）。
+//! 那一头（[`crate::reply`]，施工 LV-35 丙）、马上换筛子的预算（施工 LV-41 乙）、马上给直播会话设对话模型（[`crate::model`]，
+//! 施工 LV-65）。
 //!
 //! 直播间没在播的时候只连着、不把直播会话交给对话引擎（施工 LV-64，[`crate::air`]）；下播关了场景的时候清空字幕。
 //! `status` 多一句说现在在播、没在播还是人手动开的（JSON 的 `air`）。`on` 和自己连一样照在不在播算，带 `now` 的
@@ -32,7 +33,7 @@ use crate::settings::{self, Settings};
 use crate::source::Opener;
 use crate::stage::{OnError, Stage};
 use crate::subtitles::Board;
-use crate::{qrart, reply, sandbox, traffic, words};
+use crate::{model, qrart, reply, sandbox, traffic, words};
 
 /// 跑着的直播包。
 pub struct Service {
@@ -157,6 +158,7 @@ impl Service {
         let service = Arc::clone(self);
         ext.on_config(move |changed, core| {
             sandbox::pushed(&service.stage, core, changed);
+            model::pushed(&service.stage, core, changed);
             reply::pushed(&service.stage, core, changed);
             service.stage.budget_pushed(core, changed);
             if settings::subtitle_changed(changed) {
@@ -285,6 +287,8 @@ impl Service {
         let (sandbox, said) = sandbox::status(language, snapshot.as_ref(), configured);
         out["sandbox"] = sandbox.into();
         text.extend(said);
+        // 对话模型（施工 LV-65）：选的不可用、改用了默认的才说。
+        model::tell(language, snapshot.as_ref(), configured, &mut out, &mut text);
         // 接弹幕（施工 LV-35 戊）：由模型判断还是都接。
         let gone = snapshot
             .as_ref()

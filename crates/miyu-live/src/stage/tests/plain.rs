@@ -40,7 +40,7 @@ fn on_hands_zero_over_and_checks_it() {
         .unwrap();
     assert_eq!(scenes(&core), [json!(0)]);
     assert_eq!(
-        steps(&core)[3..],
+        steps(&core)[4..],
         ["bus.call:scene:true", "bus.call:status", "venue.plugins"]
     );
     stage.off(&client);
@@ -106,6 +106,7 @@ fn an_old_engine_fails_on_and_the_scene_is_taken_back() {
         [
             "venue.session",
             "session.note",
+            "session.configure",
             "session.set_meta",
             "bus.call:scene:true"
         ],
@@ -129,6 +130,7 @@ fn an_old_engine_fails_on_and_the_scene_is_taken_back() {
             [
                 "venue.session",
                 "session.note",
+                "session.configure",
                 "session.set_meta",
                 "bus.call:scene:true",
                 "bus.call:status",
