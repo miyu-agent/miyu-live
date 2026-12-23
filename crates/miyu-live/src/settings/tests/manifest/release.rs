@@ -9,7 +9,7 @@ use super::{manifest, quoted};
 const MIYU: &str = "2026.12.4";
 
 /// 这一版（施工 LV-61 丙）。
-const VERSION: &str = "0.1.2";
+const VERSION: &str = "0.1.3";
 
 /// 依赖：总线上的 `conversation` 由语音助手提供，0.1.8 起只在主线上写（语音仓库施工 LV-60）。
 const DEPENDS: &str = r#"["voice-assistant>=0.1.8"]"#;
