@@ -1,21 +1,25 @@
 //! 字幕（施工 LV-10 第三节戊）：对话引擎推来的事件写成两个给 OBS 读的文本文件，每次整份重写、先写临时文件再改名。
 //!
-//! - `subtitle-ai.txt`：AI 正在说的那一句（`saying`）；这一句说完（`said`，播完或者被停）以后留 2 秒再清空。
+//! - `subtitle-ai.txt`：AI 正在说的那一句（`saying`），切成几小段跟着语音一段一段出（施工 LV-78，[`chunks`]）。播完了
+//!   （`said` 是 `finished`）最后一段再留 [`AI_LINGER_MS`] 清空，下一句紧接着来的直接换；被停下的（`held`、`stopped`）马上
+//!   清空，同一句再来（`saying`）从第一段重新出。
 //! - `subtitle-heard.txt`：最近听到并记下的一句话（`heard`），前面带说话人；8 秒以后清空。
 //!
 //! [`Subtitles`] 是确定性的状态机（不读时钟、不写文件）：交「现在的毫秒数」和一个事件，拿回要写的文件；
-//! [`Subtitles::deadline`] 说下一次清空的时刻，到点交 [`Subtitles::tick`]。[`Board`] 在自己的线程上照它写文件、记日志，
+//! [`Subtitles::deadline`] 说下一次换段、清空的时刻，到点交 [`Subtitles::tick`]。[`Board`] 在自己的线程上照它写文件、记日志，
 //! 所以 `stage.event` 收下就回，不等写盘。
 //!
 //! 另外写 `subtitle.js`（[`crate::subtitle_page`]，给 OBS 的浏览器来源用的网页读）：没有断行的原文，两份文本任何一份
 //! 变了就重写一次、`seq` 加一。
 //!
 //! 写文件以前照宽度断行（施工 LV-44 戊，[`crate::wrap`]）：宽度是设置 `subtitle.width`（每行最多多少个汉字，0 是不断），
-//! 服务收到推送、收到事件时交给 [`Board::set_width`]，写的线程每写一次现读一次，所以改了以后下一次写起照新的。
+//! 服务收到推送、收到事件时交给 [`Board::set_width`]，写的线程每写一次现读一次，所以改了以后下一次写起照新的。AI 的一段最宽
+//! 也照它（比 [`chunks::WIDEST`] 小的时候），改了以后下一句起照新的切。
 //!
 //! 下播关了场景（施工 LV-64）：[`Board::clear`] 让写的线程把两个文件都写成空的（引擎那一头正在说的那一句可能等不到
 //! `said`）。
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,8 +33,10 @@ use crate::eventlog::EventLog;
 use crate::subtitle_page::{PAGE_FILE, SCRIPT_FILE, ensure_page, script, write_file};
 use crate::wrap::wrap;
 
-/// AI 的那一句说完以后留多久：2 秒。
-pub const AI_LINGER_MS: u64 = 2_000;
+pub mod chunks;
+
+/// AI 的一句播完以后，最后一段再留多久。
+pub const AI_LINGER_MS: u64 = 600;
 /// 听到的那一句留多久：8 秒。
 pub const HEARD_LINGER_MS: u64 = 8_000;
 /// AI 那一句的文件名。
@@ -49,70 +55,104 @@ pub enum File {
     Heard,
 }
 
+/// AI 正在说的那一句。
 #[derive(Debug, Default)]
-struct Slot {
-    /// 现在显示的那一句（AI 的带句子的编号）。
+struct Line {
+    /// 句子的编号；没在说的是 `None`。
     id: Option<Value>,
+    /// 还没出的几段：什么时刻出、什么字，照先后。
+    parts: VecDeque<(u64, String)>,
     clear_at: Option<u64>,
 }
 
 /// 字幕的状态机。
 #[derive(Debug, Default)]
 pub struct Subtitles {
-    ai: Slot,
-    heard: Slot,
+    ai: Line,
+    /// 听到的那一句什么时候清空。
+    heard: Option<u64>,
+    /// 设置里的每行最多多少个汉字，0 是不断行。
+    width: u64,
 }
 
 impl Subtitles {
+    /// 换每行最多多少个汉字：下一句起照它切。
+    pub fn set_width(&mut self, width: u64) {
+        self.width = width;
+    }
+
     /// 交一个事件（第二节约定里的一条），拿回要整份重写的文件和内容。不认识的事件什么都不做。
     pub fn handle(&mut self, now: u64, event: &Value) -> Vec<(File, String)> {
         let text = event["text"].as_str().unwrap_or_default();
         match event["kind"].as_str() {
             Some("saying") => {
-                self.ai = Slot {
+                let parts = chunks::timeline(text, self.width, event["duration_ms"].as_u64());
+                let mut parts: VecDeque<(u64, String)> = parts
+                    .into_iter()
+                    .map(|(after, part)| (now.saturating_add(after), part))
+                    .collect();
+                let first = parts.pop_front().map(|(_, part)| part);
+                self.ai = Line {
                     id: Some(event["id"].clone()),
+                    parts,
                     clear_at: None,
                 };
-                vec![(File::Ai, text.to_string())]
+                vec![(File::Ai, first.unwrap_or_default())]
             }
             Some("said") if self.ai.id.as_ref() == Some(&event["id"]) => {
+                if matches!(event["outcome"].as_str(), Some("held" | "stopped")) {
+                    self.ai = Line::default();
+                    return vec![(File::Ai, String::new())];
+                }
                 self.ai.clear_at = Some(now + AI_LINGER_MS);
-                Vec::new()
+                // 念完得比算的早：最后一段马上出来。
+                let last = self.ai.parts.drain(..).next_back();
+                last.into_iter().map(|(_, part)| (File::Ai, part)).collect()
             }
             Some("heard") => {
                 let speaker = event["speaker"].as_str().unwrap_or_default();
-                self.heard = Slot {
-                    id: None,
-                    clear_at: Some(now + HEARD_LINGER_MS),
-                };
+                self.heard = Some(now + HEARD_LINGER_MS);
                 vec![(File::Heard, format!("{speaker}: {text}"))]
             }
             _ => Vec::new(),
         }
     }
 
-    /// 到点清空的。
+    /// 到点的：AI 的换到该出的那一段（晚了的直接到最近的一段），该清空的清空。
     pub fn tick(&mut self, now: u64) -> Vec<(File, String)> {
         let mut out = Vec::new();
-        for (file, slot) in [(File::Ai, &mut self.ai), (File::Heard, &mut self.heard)] {
-            if slot.clear_at.is_some_and(|at| at <= now) {
-                *slot = Slot::default();
-                out.push((file, String::new()));
-            }
+        let due = self
+            .ai
+            .parts
+            .iter()
+            .take_while(|(at, _)| *at <= now)
+            .count();
+        if let Some((_, part)) = self.ai.parts.drain(..due).next_back() {
+            out.push((File::Ai, part));
+        }
+        if self.ai.clear_at.is_some_and(|at| at <= now) {
+            self.ai = Line::default();
+            out.push((File::Ai, String::new()));
+        }
+        if self.heard.is_some_and(|at| at <= now) {
+            self.heard = None;
+            out.push((File::Heard, String::new()));
         }
         out
     }
 
     /// 两个都清空，不等到点：拿回要写的（两个文件都写成空的）。
     pub fn clear(&mut self) -> Vec<(File, String)> {
-        *self = Subtitles::default();
+        self.ai = Line::default();
+        self.heard = None;
         vec![(File::Ai, String::new()), (File::Heard, String::new())]
     }
 
-    /// 下一次清空的时刻；没有要清的是 `None`。
+    /// 下一次换段、清空的时刻；没有的是 `None`。
     #[must_use]
     pub fn deadline(&self) -> Option<u64> {
-        [self.ai.clear_at, self.heard.clear_at]
+        let next = self.ai.parts.front().map(|(at, _)| *at);
+        [next, self.ai.clear_at, self.heard]
             .into_iter()
             .flatten()
             .min()
@@ -220,6 +260,7 @@ fn run(
         let writes = match received.recv_timeout(wait) {
             Ok(Job::Clear) => subtitles.clear(),
             Ok(Job::Events(events)) => {
+                subtitles.set_width(width.load(Ordering::SeqCst));
                 let mut writes = Vec::new();
                 for event in &events {
                     log.note(clock.unix_ms(), "stage", json!({"event": event}));

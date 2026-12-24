@@ -117,9 +117,10 @@ fn on_hands_over_and_off_stops_the_lines() {
     );
     assert_eq!(*room.opened.lock().unwrap(), [(90001, true)]);
     room.send(chat(1001, "样本观众甲", "主播好", false));
-    wait_for(|| steps(&core).len() == 10);
+    // 假核心收到 `write` 的时候记行的那一头还没记数：等记数。
+    wait_for(|| stage.snapshot().is_some_and(|now| now.tally.written == 1));
+    assert_eq!(steps(&core).len(), 10);
     assert_eq!(steps(&core)[8..], ["session.send", "bus.call:write"]);
-    assert_eq!(stage.snapshot().unwrap().tally.written, 1);
     assert_eq!(stage.off(&client).unwrap().room, 90001);
     assert_eq!(steps(&core).last().unwrap(), "bus.call:scene:false");
     let closed = calls(&core).last().unwrap().1.clone();

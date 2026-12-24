@@ -1,5 +1,5 @@
-//! 字幕自己断行（施工 LV-44 戊）：照设置 `subtitle.width` 断 AI 的那一句和「听到的」那一句（说话人和正文一起算）；推送改了
-//! 以后下一次写起照新的；0 不断。
+//! 字幕照设置 `subtitle.width`（施工 LV-44 戊）：「听到的」那一句照它断行（说话人和正文一起算），0 不断；AI 的一小段最宽照它
+//! （施工 LV-78），0 和比 16 大的照 16；推送改了以后下一次写起照新的。
 
 use std::time::{Duration, Instant};
 
@@ -32,7 +32,8 @@ fn subtitles_wrap_by_the_setting_and_follow_a_push() {
         )
     };
     saying(1, "今天我们一起去公园散步吧");
-    wait_for(&rig, AI_FILE, "今天我们一\n起去公园散\n步吧");
+    wait_for(&rig, AI_FILE, "今天我们");
+    wait_for(&rig, AI_FILE, "一起去公");
     method(
         &rig.core,
         "stage.event",
@@ -45,7 +46,9 @@ fn subtitles_wrap_by_the_setting_and_follow_a_push() {
     wait_for(&rig, AI_FILE, "今天我们一起去公园散步吧");
     rig.push(&json!({"live.subtitle.width": 3}));
     saying(3, "好的 OK 没问题");
-    wait_for(&rig, AI_FILE, "好的\nOK\n没问题");
+    wait_for(&rig, AI_FILE, "好的");
+    wait_for(&rig, AI_FILE, "OK");
+    wait_for(&rig, AI_FILE, "没问题");
 }
 
 /// `status` 多一句字幕网页的路径（施工 LV-46），JSON 里是 `subtitle_page`；原来两个 txt 的路径还在。

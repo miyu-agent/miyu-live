@@ -146,9 +146,9 @@ The live package writes the subtitles to two text files and a web page. `miyu li
 
 | File | Content |
 |---|---|
-| `subtitle-ai.txt` | The sentence the AI is saying. It is kept for 2 seconds after the AI finishes, then cleared. |
+| `subtitle-ai.txt` | What the AI is saying. A sentence is cut into short pieces that appear one after another along with the voice, each at most 16 Chinese characters wide. The last piece is kept for 0.6 seconds after the AI finishes, then cleared; when the AI is stopped midway, the subtitle is cleared at once. |
 | `subtitle-heard.txt` | The latest sentence that was heard, with the speaker in front, cleared after 8 seconds. |
-| `subtitle.html` | A subtitle page for OBS's `Browser` source that shows both of the above. |
+| `subtitle.html` | A subtitle page for OBS's `Browser` source that shows both of the above and fades out when they are cleared. |
 
 We recommend the subtitle page: add a `Browser` source in OBS and point it at the path on the `Subtitle page` line of `miyu live status`. OBS's `Text (FreeType 2)` source loses characters when the font is large and there are many Chinese characters, so it is not recommended for reading the text files. Other software can read the two text files directly.
 
@@ -156,7 +156,7 @@ Change the look of the subtitle page with parameters after the address, for exam
 
 | Parameter | What it does | Default |
 |---|---|---|
-| `size` | Font size of the AI's sentence, in pixels, from 8 to 400. | 48 |
+| `size` | Font size of what the AI says, in pixels, from 8 to 400. | 48 |
 | `heard` | Font size of the heard sentence, in pixels, from 8 to 400. | 0.85 × `size` |
 | `width` | Width of the subtitle area as a percentage of the page width, from 1 to 100. | 90 |
 | `color` | Text color, as 3 or 6 hexadecimal digits without `#`. | `ffffff` |
@@ -164,7 +164,7 @@ Change the look of the subtitle page with parameters after the address, for exam
 | `show` | Which part to show: `ai`, `heard` or `both`. | `both` |
 | `align` | Alignment: `left`, `center` or `right`. | `center` |
 
-The `Characters per subtitle line` setting only affects the two text files; the subtitle page wraps by its own `width`.
+The `Characters per subtitle line` setting decides how the two text files wrap; when it is below 16, each piece of what the AI says is also at most that wide. The subtitle page wraps by its own `width`.
 
 ## Known limitations
 
