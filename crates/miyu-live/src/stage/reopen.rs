@@ -16,6 +16,7 @@ use miyu_ext::Core;
 use serde_json::json;
 
 use super::{Aired, Failed, OnError, Running, close, entitle, lock, stop};
+use crate::cap::Cap;
 use crate::desk::Inbox;
 use crate::eventlog::EventLog;
 use crate::model::SessionModel;
@@ -34,6 +35,8 @@ pub struct Reopen {
     pub(super) aired: Arc<Mutex<Option<Aired>>>,
     /// 直播会话照设置用哪个对话模型（施工 LV-65）。
     pub(super) model: Arc<SessionModel>,
+    /// 直播会话的上下文上限（施工 LV-74）。
+    pub(super) cap: Arc<Cap>,
 }
 
 /// [`Reopen::run`] 的结果。
@@ -89,8 +92,8 @@ impl Reopen {
         }
     }
 
-    /// 照 `on` 的第 1 到 3 步开一个新的会话：造会话、记说明、设对话模型、起标题（被拒的记日志照开）、交场景、报插件（`hand` 是假的
-    /// 不交，施工 LV-64）。
+    /// 照 `on` 的第 1 到 3 步开一个新的会话：造会话、记说明、设对话模型和上下文上限、起标题（被拒的记日志照开）、交场景、报
+    /// 插件（`hand` 是假的不交，施工 LV-64）。
     fn open(
         &self,
         core: &Core,
@@ -103,6 +106,8 @@ impl Reopen {
             scene::open(core, room, settings, state, &self.standing).map_err(OnError::Refused)?;
         // 删掉的会话找不回来，重开的都是新造的，不用再看选的模型还在不在。
         let _ = self.model.opened(core, &venue.session, created);
+        // 新造的只设上下文上限，不用压（施工 LV-74）。
+        self.cap.opened(core, &venue.session, created);
         entitle(core, &self.log, &venue, created, state);
         if !hand {
             return Ok(venue);

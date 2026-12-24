@@ -9,6 +9,7 @@ mod accounts;
 mod air;
 mod auto;
 mod bench;
+mod cap;
 mod clock;
 mod desk;
 mod eventlog;

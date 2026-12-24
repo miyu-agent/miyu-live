@@ -4,6 +4,9 @@
 //! 关了场景（下播）以后：排着等判的、照先后等着交的丢掉、记进 [`super::Tally::stale`]（同重开时的做法）；换一批问判官的
 //! 线程，代数加一（旧的那一批问回来的结论在 `verdict` 里不认）；后台日志记一条 `off_air`（丢了几条）。之后来的行在
 //! `handle` 里不记、记数。交不成、关掉了的：排队已经关了，这个线程自己退出。
+//!
+//! 直播会话第一次设上下文上限以前先压一次（施工 LV-74，[`crate::cap`]）：每转一圈到了时候探一次压完没有；要交的时候还没
+//! 压完的先不交，这当中来的行留在排队里（[`super::Inbox::next`] 的 `hold`）。
 
 use std::sync::Arc;
 
@@ -22,7 +25,11 @@ impl Desk {
             return;
         };
         let now = self.clock.now_ms();
-        if lock(&self.air).plan(now) == Plan::Nothing {
+        let plan = lock(&self.air).plan(now);
+        // 会话还在压（施工 LV-74）：先不交，来的行留在排队里，交了再记。
+        let ready = reopen.ready(&self.core, &self.venue.session, plan == Plan::Hand);
+        self.holding = plan == Plan::Hand && !ready;
+        if plan == Plan::Nothing || self.holding {
             return;
         }
         let lost = lock(&self.air).is_lost();

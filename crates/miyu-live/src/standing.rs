@@ -24,7 +24,7 @@ const OLD: u8 = 2;
 /// 核心不认参数时的原因码。
 const BAD_PARAMS: &str = "bad_params";
 
-/// 这一次运行里：核心认不认 `keep`，哪些会话的说明是带着 `keep` 记进去的。
+/// 核心认不认 `keep`，哪些会话的说明是带着 `keep` 记进去的。
 #[derive(Debug, Default)]
 pub struct Standing {
     /// 0 是还不知道，`KNOWS`、`OLD`。
@@ -54,10 +54,7 @@ impl Standing {
         match core.call("session.note", params(session, true)) {
             Ok(_) => {
                 self.support.store(KNOWS, Ordering::SeqCst);
-                self.kept
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(session.to_string());
+                self.remember(session);
                 Ok(())
             }
             Err(error) if scene::code(&error) == BAD_PARAMS => {
@@ -71,7 +68,16 @@ impl Standing {
         }
     }
 
-    /// 会话 `session` 的说明是不是这一次运行里带着 `keep` 记进去、核心收了的（清空以后核心会补，这里不再记）。
+    /// 记住：会话 `session` 的说明是带着 `keep` 记进去、核心收了的。这一次运行里刚记的，或者以前记的、状态目录里写着的
+    /// （施工 LV-74，[`crate::intro::kept`]）。
+    pub fn remember(&self, session: &str) {
+        self.kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(session.to_string());
+    }
+
+    /// 会话 `session` 的说明是不是带着 `keep` 记进去、核心收了的（压缩、清空以后核心会补，这里不再记）。
     #[must_use]
     pub fn kept(&self, session: &str) -> bool {
         self.kept

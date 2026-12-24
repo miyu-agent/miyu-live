@@ -83,10 +83,12 @@ fn the_limit_can_be_changed_and_named_lines_are_dropped_too() {
         .script
         .hold_all
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    for n in 0..4 {
-        court.push(plain(1001 + n, &format!("在路上{n}")));
+    // 排队的上限是 1：前一条还没被问判官的线程拿走就来下一条，前一条会被挤掉。一条一条等它在路上了再来。
+    for n in 0..BENCH_MAX {
+        let id = 1001 + u64::try_from(n).unwrap();
+        court.push(plain(id, &format!("在路上{n}")));
+        court.hold.wait_inside(n + 1, Duration::from_secs(5));
     }
-    court.hold.wait_inside(BENCH_MAX, Duration::from_secs(5));
     court.push(named(2001, "小助手一"));
     court.push(plain(2002, "二"));
     court.push(plain(2003, "三"));

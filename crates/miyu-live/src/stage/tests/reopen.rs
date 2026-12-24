@@ -164,7 +164,13 @@ fn a_deleted_session_is_reopened_and_the_line_recorded_again() {
     assert_eq!(live.stage.snapshot().unwrap().venue.session, "s1");
     live.delete("s1");
     live.room.send(chat(1001, "样本观众甲", "主播好", false));
-    wait_for("the write", || live.writes().len() == 1);
+    // 假核心收到 `write` 的时候记行的那一头还没记数：等记数。
+    wait_for("the write", || {
+        live.stage
+            .snapshot()
+            .is_some_and(|now| now.tally.written == 1)
+    });
+    assert_eq!(live.writes().len(), 1);
     let sends: Vec<(Value, Value)> = live
         .sent("session.send")
         .iter()

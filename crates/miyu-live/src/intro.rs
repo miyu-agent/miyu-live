@@ -3,6 +3,9 @@
 //! 核心的 `session.note` 同一个 kind 只往后追加、换不掉旧的，所以说明换了版本以后，已经造好的会话里留的是旧的一段。
 //! 找回会话时拿这里记的指纹和现在的说明比：不一样的（包括以前的程序造的、这里没有记过的）再记一次现在的这一段，
 //! 排在后面的是新的。没有状态目录时记不了，照旧只在新造的时候记。
+//!
+//! 带着 `keep` 记进去、核心收了的（[`crate::standing`]），指纹后面跟 [`KEPT`]（施工 LV-74）：包重新起来以后还知道压缩、清空
+//! 以后核心自己补，不再补一份。
 
 use std::path::Path;
 
@@ -12,6 +15,8 @@ use crate::words::INTRO;
 
 /// 文件名。
 pub const FILE: &str = "intro.json";
+/// 跟在指纹后面：是带着 `keep` 记的。
+const KEPT: &str = " keep";
 
 /// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（第八版，施工 LV-71），指纹跟着换，记着
 /// 以前哪一版的都补记。
@@ -43,16 +48,30 @@ pub fn current(dir: Option<&Path>, session: &str) -> bool {
     let Some(dir) = dir else {
         return true;
     };
-    read(dir).get(session).and_then(Value::as_str) == Some(mark().as_str())
+    let all = read(dir);
+    let noted = all.get(session).and_then(Value::as_str);
+    noted.is_some_and(|noted| noted.strip_suffix(KEPT).unwrap_or(noted) == mark())
 }
 
-/// 记下：这个会话里记了现在的这一段。写不成的不报错（下一次开会再补记一遍，不碍事）。
-pub fn record(dir: Option<&Path>, session: &str) {
+/// 这个会话里记着的是现在的这一段，并且是带着 `keep` 记进去的。
+#[must_use]
+pub fn kept(dir: Option<&Path>, session: &str) -> bool {
+    let Some(dir) = dir else {
+        return false;
+    };
+    let all = read(dir);
+    let noted = all.get(session).and_then(Value::as_str);
+    noted.and_then(|noted| noted.strip_suffix(KEPT)) == Some(mark().as_str())
+}
+
+/// 记下：这个会话里记了现在的这一段，`kept` 是带着 `keep` 记的。写不成的不报错（下一次开会再补记一遍，不碍事）。
+pub fn record(dir: Option<&Path>, session: &str, kept: bool) {
     let Some(dir) = dir else {
         return;
     };
     let mut all = read(dir);
-    all.insert(session.to_string(), Value::String(mark()));
+    let noted = if kept { mark() + KEPT } else { mark() };
+    all.insert(session.to_string(), Value::String(noted));
     let temp = dir.join(format!("{FILE}.tmp"));
     if std::fs::write(&temp, Value::Object(all).to_string()).is_ok() {
         let _ = std::fs::rename(&temp, dir.join(FILE));

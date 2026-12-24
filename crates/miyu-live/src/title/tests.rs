@@ -66,7 +66,8 @@ fn a_new_session_gets_the_title_once() {
     assert_eq!(titles(&core).len(), 1);
 }
 
-/// 找回的会话（以前的程序造的、这里没有记过）：补起一次；再开不再起。`intro.json` 照旧是会话对指纹。
+/// 找回的会话（以前的程序造的、这里没有记过）：补起一次；再开不再起。`intro.json` 照旧是会话对指纹（带着 `keep` 记的
+/// 后面跟 `keep`，施工 LV-74）。
 #[test]
 fn a_found_session_without_a_record_gets_it_once() {
     let (core, client) = rig();
@@ -81,7 +82,10 @@ fn a_found_session_without_a_record_gets_it_once() {
         &std::fs::read_to_string(dir.path().join(crate::intro::FILE)).unwrap(),
     )
     .unwrap();
-    assert_eq!(intro, json!({"s1": crate::intro::mark()}));
+    assert_eq!(
+        intro,
+        json!({"s1": format!("{} keep", crate::intro::mark())})
+    );
     let titled: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.path().join(FILE)).unwrap()).unwrap();
     assert_eq!(titled, json!({"s1": true}));

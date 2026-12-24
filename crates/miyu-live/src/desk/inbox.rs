@@ -111,8 +111,9 @@ impl Inbox {
         self.ready.notify_one();
     }
 
-    /// 取一样，最多等 `wait`：先取要做的事，再取判官的结论，再取要记的；关了是 [`Next::Closed`]。
-    pub fn next(&self, wait: Duration) -> Next {
+    /// 取一样，最多等 `wait`：先取要做的事，再取判官的结论，再取要记的；关了是 [`Next::Closed`]。`hold` 是要记的先不取、
+    /// 留着排队（等会话压完再交场景，施工 LV-74）；这时来了要记的不接着等，回 [`Next::Idle`]。
+    pub fn next(&self, wait: Duration, hold: bool) -> Next {
         let mut queue = lock(&self.queue);
         let mut waited = false;
         loop {
@@ -125,7 +126,7 @@ impl Inbox {
             if let Some(verdict) = queue.verdicts.pop_front() {
                 return Next::Verdict(verdict);
             }
-            if let Some(entry) = queue.entries.pop_front() {
+            if !hold && let Some(entry) = queue.entries.pop_front() {
                 return Next::Entry(entry);
             }
             if waited {
@@ -136,7 +137,7 @@ impl Inbox {
                 .wait_timeout(queue, wait)
                 .unwrap_or_else(PoisonError::into_inner);
             queue = next;
-            waited = timeout.timed_out();
+            waited = hold || timeout.timed_out();
         }
     }
 
@@ -168,7 +169,7 @@ impl Inbox {
     /// 取一条要记的，没有就等（别的跳过）；关了是 `None`。
     pub fn pop(&self) -> Option<Entry> {
         loop {
-            match self.next(Duration::from_secs(10)) {
+            match self.next(Duration::from_secs(10), false) {
                 Next::Entry(entry) => return Some(entry),
                 Next::Closed => return None,
                 Next::Verdict(_) | Next::Signal(_) | Next::Idle => {}

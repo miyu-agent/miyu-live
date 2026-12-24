@@ -32,7 +32,7 @@ struct Rig {
 /// 设置里有直播间 90001；假直播间每次连上都说没在播。
 fn rig(name: &str) -> Rig {
     let dir = TempDir::new(name);
-    crate::intro::record(Some(dir.path()), "s1");
+    crate::intro::record(Some(dir.path()), "s1", false);
     let room = FakeRoom::default();
     *room.says.lock().unwrap() = Says::NotLive;
     let clock = ManualClock::default();

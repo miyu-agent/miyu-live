@@ -85,6 +85,7 @@ fn on_hands_over_and_off_stops_the_lines() {
             "venue.session",
             "session.note",
             "session.configure",
+            "session.configure",
             "session.set_meta",
             "bus.call:scene:true",
             "bus.call:status",
@@ -102,20 +103,22 @@ fn on_hands_over_and_off_stops_the_lines() {
     assert_eq!(got[1].1["facts"][0]["text"], crate::words::INTRO);
     // 没选对话模型的跟随默认（施工 LV-65）。
     assert_eq!(got[2].1, json!({"session": "s1", "model": null}));
-    assert_eq!(got[3].1["title"], "Live room 90001");
+    // 新造的会话设一次上下文上限（施工 LV-74）。
+    assert_eq!(got[3].1, json!({"session": "s1", "context": 82_000}));
+    assert_eq!(got[4].1["title"], "Live room 90001");
     assert_eq!(
-        got[4].1["params"],
+        got[5].1["params"],
         json!({"on": true, "venue": "live:90001", "session": "s1", "owner": "live:owner",
                "notify": "stage", "plain_after_ms": 0})
     );
     assert_eq!(
-        got[6].1,
+        got[7].1,
         json!({"venue": "live:90001", "on": ["voice-assistant-silent"]})
     );
     assert_eq!(*room.opened.lock().unwrap(), [(90001, true)]);
     room.send(chat(1001, "样本观众甲", "主播好", false));
-    wait_for(|| steps(&core).len() == 9);
-    assert_eq!(steps(&core)[7..], ["session.send", "bus.call:write"]);
+    wait_for(|| steps(&core).len() == 10);
+    assert_eq!(steps(&core)[8..], ["session.send", "bus.call:write"]);
     assert_eq!(stage.snapshot().unwrap().tally.written, 1);
     assert_eq!(stage.off(&client).unwrap().room, 90001);
     assert_eq!(steps(&core).last().unwrap(), "bus.call:scene:false");
@@ -195,6 +198,7 @@ fn a_refused_scene_leaves_nothing_behind() {
                 "venue.session",
                 "session.note",
                 "session.configure",
+                "session.configure",
                 "session.set_meta",
                 "bus.call:scene:true"
             ]
@@ -223,6 +227,7 @@ fn later_failures_close_the_scene() {
         [
             "venue.session",
             "session.note",
+            "session.configure",
             "session.configure",
             "session.set_meta",
             "bus.call:scene:true",
@@ -338,6 +343,7 @@ fn the_sandbox_switch_goes_into_venue_session() {
 
 mod air;
 mod banned;
+mod cap;
 mod lost;
 mod plain;
 mod reopen;

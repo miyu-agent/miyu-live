@@ -37,6 +37,7 @@ use miyu_ext::Core;
 use serde_json::{Value, json};
 
 use crate::air::{Air, View};
+use crate::cap::Cap;
 use crate::clock::Clock;
 use crate::desk::{Desk, Inbox, Signal, Tally};
 use crate::eventlog::EventLog;
@@ -117,6 +118,8 @@ pub struct Stage {
     aired: Arc<Mutex<Option<Aired>>>,
     /// 直播会话照设置用哪个对话模型（施工 LV-65）。
     model: Arc<SessionModel>,
+    /// 直播会话的上下文上限，和第一次设的时候先压的那一次（施工 LV-74）。
+    cap: Arc<Cap>,
 }
 
 /// 重开不成以后叫的钩子：参数是为什么没开成。
@@ -136,6 +139,7 @@ impl Stage {
         Stage {
             opener,
             model: Arc::new(SessionModel::new(Arc::clone(&log))),
+            cap: Arc::new(Cap::new(Arc::clone(&log), Arc::clone(&clock))),
             log,
             clock,
             running: Arc::new(Mutex::new(None)),
@@ -161,6 +165,7 @@ impl Stage {
             standing: Arc::clone(&self.standing),
             aired: Arc::clone(&self.aired),
             model: Arc::clone(&self.model),
+            cap: Arc::clone(&self.cap),
         }
     }
 
@@ -230,18 +235,20 @@ impl Stage {
             self.stop(core, previous);
         }
         let (venue, look) = self.open(core, room, settings)?;
-        let names = self.hand_or_name(core, &venue, &settings.banned, forced)?;
+        // 会话还在压的（施工 LV-74）先不交，记行的那一头等它压完再交。
+        let hand = forced && !self.cap.pressing(&venue.session);
+        let names = self.hand_or_name(core, &venue, &settings.banned, hand)?;
         let logged_in = credentials.is_some();
         let source = match self.opener.open(room, credentials) {
             Ok(source) => source,
             Err(why) => {
-                if forced {
+                if hand {
                     self.close(core, &venue);
                 }
                 return Err(OnError::Connect(why));
             }
         };
-        let air = Arc::new(Mutex::new(Air::new(forced)));
+        let air = Arc::new(Mutex::new(Air::new(forced, hand)));
         let inbox = Arc::new(Inbox::default());
         let tally = Arc::new(Mutex::new(Tally::default()));
         let watch = Arc::new(Mutex::new(Watch {
@@ -289,7 +296,7 @@ impl Stage {
             Ok(pump) => pump,
             Err(error) => {
                 inbox.close();
-                if forced {
+                if hand {
                     self.close(core, &venue);
                 }
                 return Err(OnError::Connect(error.to_string()));

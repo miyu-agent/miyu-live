@@ -1,18 +1,20 @@
 //! 开着的时候对直播会话做的几件事，从 `stage.rs` 挪过来（施工 LV-64 挪的，没有改）：主线被清空以后补记直播的说明
 //! （[`Stage::cleared`]，施工 LV-52、LV-56），配置的沙盒开关改了马上改直播会话的（[`Stage::set_sandbox`]，施工 LV-28 乙）；
 //! 施工 LV-65 加了对话模型改了马上设（[`Stage::set_model`]），开的时候造会话的那一步（[`Stage::open`]）也从 `stage.rs` 挪过来。
+//! 施工 LV-74 在造会话的那一步里加了设一次上下文上限（[`crate::cap`]）。
 
 use miyu_ext::Core;
 use serde_json::{Value, json};
 
 use super::{OnError, Stage, entitle, lock};
 use crate::desk::Signal;
+use crate::intro;
 use crate::scene::{self, Venue};
 use crate::settings::Settings;
 
 impl Stage {
-    /// `on` 的第 1 步：造会话（或者找回来），照设置设好对话模型（施工 LV-65），起标题。一起交回开好以后要不要再看一眼选的对话
-    /// 模型还在不在（[`crate::model::SessionModel::check`]）。
+    /// `on` 的第 1 步：造会话（或者找回来），照设置设好对话模型（施工 LV-65），没设过上下文上限的设一次（施工 LV-74），起
+    /// 标题。一起交回开好以后要不要再看一眼选的对话模型还在不在（[`crate::model::SessionModel::check`]）。
     pub(super) fn open(
         &self,
         core: &Core,
@@ -23,6 +25,7 @@ impl Stage {
         let (venue, created) =
             scene::open(core, room, settings, state, &self.standing).map_err(OnError::Refused)?;
         let look = self.model.opened(core, &venue.session, created);
+        self.cap.opened(core, &venue.session, created);
         entitle(core, &self.log, &venue, created, state);
         Ok((venue, look))
     }
@@ -58,10 +61,14 @@ impl Stage {
         }
         match self.standing.note(core, &session) {
             // `keep` 是核心认不认常驻（施工 LV-56；`false` 的是旧核心，这里每次清空都补）。
-            Ok(()) => self.log.note_now(
-                "intro",
-                json!({"session": session, "after": "cleared", "keep": self.standing.knows_keep()}),
-            ),
+            Ok(()) => {
+                let state = self.log.path().and_then(std::path::Path::parent);
+                intro::record(state, &session, self.standing.kept(&session));
+                self.log.note_now(
+                    "intro",
+                    json!({"session": session, "after": "cleared", "keep": self.standing.knows_keep()}),
+                );
+            }
             Err(error) => self.log.note_now(
                 "core",
                 json!({"method": "session.note", "code": scene::code(&error), "message": error.message}),

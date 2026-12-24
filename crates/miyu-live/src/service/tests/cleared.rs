@@ -54,6 +54,7 @@ fn a_cleared_live_session_gets_the_intro_again() {
         notes(&rig),
         [json!({"session": "s1", "facts": [{"kind": "live", "text": INTRO, "keep": true}]})]
     );
+    assert!(crate::intro::kept(Some(rig.dir.path()), "s1"));
     cleared(&rig, "s1");
     assert_eq!(notes(&rig).len(), 1, "the core keeps it now");
     method(&rig.core, "off", json!({}));
@@ -121,6 +122,27 @@ fn a_kept_intro_is_not_noted_again_after_a_clear() {
     cleared(&rig, "s2");
     cleared(&rig, "s2");
     assert_eq!(notes(&rig).len(), 1);
+    method(&rig.core, "off", json!({}));
+}
+
+/// 以前带着 `keep` 记过、包重新起来以后找回的会话（施工 LV-74）：压缩、清空了核心补，这里一次都不记。
+#[test]
+fn an_intro_kept_by_an_earlier_run_is_not_noted_again() {
+    let rig = rig(
+        "svc-cleared-kept-before",
+        json!({"live.room": "90001", "live.reply.judge": "all"}),
+        false,
+    );
+    crate::intro::record(Some(rig.dir.path()), "s1", true);
+    rig.core
+        .answer("session.note", |_| Ok(json!({"events": [1]})));
+    assert_eq!(
+        method(&rig.core, "on", json!({"now": true}))["session"],
+        "s1"
+    );
+    cleared(&rig, "s1");
+    cleared(&rig, "s1");
+    assert!(notes(&rig).is_empty(), "the core puts it back by itself");
     method(&rig.core, "off", json!({}));
 }
 

@@ -212,7 +212,7 @@ fn a_pushed_rule_applies_to_later_lines() {
 #[test]
 fn off_does_not_wait_for_a_held_judge() {
     let dir = TempDir::new("svc-reply-off-held");
-    crate::intro::record(Some(dir.path()), "s1");
+    crate::intro::record(Some(dir.path()), "s1", false);
     let room = FakeRoom::default();
     let service = super::Service::new(
         Some(dir.path()),

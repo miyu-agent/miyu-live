@@ -39,10 +39,13 @@ impl Rig {
 fn rig(name: &str, config: Value, stored: bool) -> Rig {
     let dir = TempDir::new(name);
     // 找回的会话 `s1` 里记着现在这一版的说明（施工 LV-39）：这些测试不看补记。
-    crate::intro::record(Some(dir.path()), "s1");
+    crate::intro::record(Some(dir.path()), "s1", false);
     // 也照「没选」设过对话模型（施工 LV-65），同样不看它；`service/tests/model.rs` 自己换掉这一份。
     let matched = json!({"s1": {"model": null}});
     std::fs::write(dir.path().join(crate::model::FILE), matched.to_string()).unwrap();
+    // 上下文上限也算设过（施工 LV-74），在 `cap/tests.rs`、`stage/tests/cap.rs` 里看。
+    let capped = json!({"s1": crate::cap::CONTEXT});
+    std::fs::write(dir.path().join(crate::cap::FILE), capped.to_string()).unwrap();
     let room = FakeRoom::default();
     let passport = Arc::new(FakePassport::default());
     let vault = Arc::new(FakeVault::default());

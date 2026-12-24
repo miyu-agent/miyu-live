@@ -17,7 +17,7 @@ use serde_json::json;
 
 use super::{Aired, OnError, Reopen, Running, Stage, close, lock, stop};
 use crate::air::{Air, Plan};
-use crate::desk::Inbox;
+use crate::desk::{Inbox, Signal};
 use crate::eventlog::EventLog;
 use crate::scene::{self, Refused, Venue};
 
@@ -89,6 +89,12 @@ impl Stage {
             lock(&now.air).force();
             return Ok(());
         }
+        // 会话还在压（施工 LV-74）：改成人手动开的，记行的那一头等它压完就交。
+        if self.cap.pressing(&now.venue.session) {
+            lock(&now.air).force();
+            now.inbox.signal(Signal::Air);
+            return Ok(());
+        }
         match scene::hand_over(core, &now.venue, banned) {
             Ok(_) => {
                 {
@@ -110,6 +116,11 @@ impl Stage {
 }
 
 impl Reopen {
+    /// 会话 `session` 可以交场景了没有：给它先压上下文的（施工 LV-74，[`crate::cap`]）等压完，`waiting` 是现在就要交。
+    pub fn ready(&self, core: &Core, session: &str, waiting: bool) -> bool {
+        self.cap.ready(core, session, waiting)
+    }
+
     /// 记行的那一头（排队是 `inbox`，会话是 `venue`，禁词 `banned`）在此刻 `now`（单调的毫秒）照在不在播交、关场景。
     pub fn air(
         &self,

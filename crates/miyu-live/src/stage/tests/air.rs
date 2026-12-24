@@ -21,13 +21,13 @@ use crate::testing::{HeldCore, Hold, Says};
 
 const YES: &str = r#"{"relevance": 7, "willingness": 7, "social": 7, "timing": 7, "continuity": 7, "should_reply": true}"#;
 
-struct Rig {
-    core: HeldCore,
-    client: Core,
-    stage: Stage,
-    room: FakeRoom,
-    clock: ManualClock,
-    dir: TempDir,
+pub(super) struct Rig {
+    pub(super) core: HeldCore,
+    pub(super) client: Core,
+    pub(super) stage: Stage,
+    pub(super) room: FakeRoom,
+    pub(super) clock: ManualClock,
+    pub(super) dir: TempDir,
     /// 判官的回答扣在 `judge` 这个键上，放开以前排着等判。
     hold: Arc<Hold>,
     /// 这几个会话已经删了：`session.configure` 回 `session_not_found`。
@@ -35,7 +35,7 @@ struct Rig {
 }
 
 /// 假直播间每次连上先说 `says`；`venue.session` 依次交 `s1`、`s2`……；引擎的 `status` 带叫法。
-fn rig(name: &str, says: Says) -> Rig {
+pub(super) fn rig(name: &str, says: Says) -> Rig {
     let (core, client) = HeldCore::start(Extension::new("t", "0"), &Map::new());
     let opened = std::sync::atomic::AtomicU64::new(0);
     core.answer("venue.session", move |_| {
@@ -95,7 +95,7 @@ fn rig(name: &str, says: Says) -> Rig {
     }
 }
 
-fn wait_for(label: &str, what: impl Fn() -> bool) {
+pub(super) fn wait_for(label: &str, what: impl Fn() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !what() {
         assert!(Instant::now() < deadline, "waited 5 s for {label}");
@@ -104,13 +104,13 @@ fn wait_for(label: &str, what: impl Fn() -> bool) {
 }
 
 /// 让记行的那一头转上几圈（它没事的时候 500 毫秒看一次）。
-fn settle() {
+pub(super) fn settle() {
     std::thread::sleep(Duration::from_millis(700));
 }
 
 impl Rig {
     /// 调用写成「方法」或者「bus.call:短名」，开、关场景写成「scene:true」「scene:false」。
-    fn steps(&self) -> Vec<String> {
+    pub(super) fn steps(&self) -> Vec<String> {
         self.core
             .calls()
             .into_iter()
@@ -122,19 +122,19 @@ impl Rig {
             .collect()
     }
 
-    fn count(&self, step: &str) -> usize {
+    pub(super) fn count(&self, step: &str) -> usize {
         self.steps().iter().filter(|s| *s == step).count()
     }
 
-    fn air(&self) -> View {
+    pub(super) fn air(&self) -> View {
         self.stage.snapshot().unwrap().air
     }
 
-    fn off_air(&self) -> u64 {
+    pub(super) fn off_air(&self) -> u64 {
         self.stage.snapshot().unwrap().watch.off_air
     }
 
-    fn logged(&self, kind: &str) -> Vec<Value> {
+    pub(super) fn logged(&self, kind: &str) -> Vec<Value> {
         std::fs::read_to_string(self.dir.path().join(crate::eventlog::FILE))
             .unwrap_or_default()
             .lines()
@@ -143,7 +143,7 @@ impl Rig {
             .collect()
     }
 
-    fn connect(&self, settings: &Settings) {
+    pub(super) fn connect(&self, settings: &Settings) {
         self.stage
             .connect(&self.client, Some(90001), settings, None)
             .unwrap();
@@ -176,6 +176,7 @@ fn not_live_at_connect_hands_nothing_over() {
         [
             "venue.session",
             "session.note",
+            "session.configure",
             "session.configure",
             "session.set_meta",
             "bus.call:status"

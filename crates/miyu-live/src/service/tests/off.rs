@@ -50,7 +50,7 @@ struct Rig {
 fn rig(name: &str, file: Option<&str>) -> Rig {
     let dir = TempDir::new(name);
     // 找回的会话 `s1` 里记着现在这一版的说明（施工 LV-39）：这些测试不看补记。
-    crate::intro::record(Some(dir.path()), "s1");
+    crate::intro::record(Some(dir.path()), "s1", false);
     if let Some(text) = file {
         std::fs::write(dir.path().join(FILE), text).unwrap();
     }

@@ -135,7 +135,10 @@ pub fn open(
         standing
             .note(core, &session)
             .map_err(|error| refused("session.note", &error))?;
-        intro::record(state, &session);
+        intro::record(state, &session, standing.kept(&session));
+    } else if intro::kept(state, &session) {
+        // 以前带着 `keep` 记过的：压缩、清空以后核心补，不再自己补（施工 LV-74）。
+        standing.remember(&session);
     }
     Ok((
         Venue {

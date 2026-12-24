@@ -171,6 +171,7 @@ The `Characters per subtitle line` setting only affects the two text files; the 
 - Only Bilibili live rooms are supported.
 - It builds on Linux, macOS and Windows, but it has only been used for real streams on Linux.
 - Co-streaming is not supported, and the AI cannot see the stream's picture.
+- The live session's context has a limit (82,000 tokens), so that the AI starts speaking sooner; in a long stream, earlier content is compacted into a summary. The limit is set the first time the live package connects; after that you can change it in the session with `/context`, and your change is not set back.
 
 ## Third-party components
 
