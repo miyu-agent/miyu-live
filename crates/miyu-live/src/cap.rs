@@ -41,8 +41,9 @@ pub const CONTEXT: u64 = 105_000;
 pub const FILE: &str = "context.json";
 /// 多久探一次压完了没有。
 pub const PROBE_MS: u64 = 1_000;
-/// 要交场景的时候最多等多久压完。
-pub const WAIT_MS: u64 = 60_000;
+/// 要交场景的时候最多等多久压完：3 分钟。十五六万 token 的会话压一次量到过 80～103 秒；没压完就交出去的，人一说话引擎就打断手上的
+/// 一轮，压缩跟着断、从头再来，模拟直播里近五分钟没有开口。
+pub const WAIT_MS: u64 = 180_000;
 /// 设上限、开始压、探一次，各最多等核心多久。
 const CALL_WAIT: Duration = Duration::from_secs(5);
 

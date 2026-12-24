@@ -179,7 +179,7 @@ fn a_found_session_is_set_once_and_compacted_first() {
 
 /// 没人等的时候一直探到压完，不算时间；要交场景了才从那时起算，满 60 秒照常交，记一条。
 #[test]
-fn the_sixty_seconds_count_from_when_the_scene_is_wanted() {
+fn the_wait_counts_from_when_the_scene_is_wanted() {
     let rig = Rig::new("cap-timeout", Now::Full);
     let cap = rig.cap();
     cap.opened(&rig.client, "s1", false);

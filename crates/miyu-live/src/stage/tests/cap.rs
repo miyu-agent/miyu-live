@@ -102,7 +102,19 @@ fn it_is_done_before_the_stream_starts() {
     rig.stage.off(&rig.client);
 }
 
-/// 一直压不完：从要交的时候起满 60 秒照常交，后台日志记一条。
+/// 压完了：探到就交。探的那一下可能正好在路上，回来的还是「在压」，所以多拨几次钟；离 [`WAIT_MS`] 还远，不会是等满了才交的。
+fn probed(rig: &Rig) {
+    for _ in 0..5 {
+        rig.clock.advance(PROBE_MS);
+        settle();
+        if rig.count("scene:true") == 1 {
+            return;
+        }
+    }
+    wait_for("the scene", || rig.count("scene:true") == 1);
+}
+
+/// 一直压不完：从要交的时候起等满 `WAIT_MS` 照常交，后台日志记一条。
 #[test]
 fn a_slow_compaction_does_not_keep_the_scene_forever() {
     let (rig, _now) = found("cap-slow", Says::Live);
@@ -147,8 +159,7 @@ fn on_by_hand_returns_at_once_and_waits_for_the_compaction() {
         settle();
         assert_eq!(rig.count("scene:true"), 0, "still compacting");
         *now.lock().unwrap() = Now::Empty;
-        rig.clock.advance(PROBE_MS);
-        wait_for("the scene", || rig.count("scene:true") == 1);
+        probed(&rig);
         assert_eq!(rig.air(), View::Forced);
         rig.stage.off(&rig.client);
         assert_eq!(rig.count("scene:false"), 1);
@@ -172,8 +183,7 @@ fn a_failed_connection_does_not_forget_the_compaction() {
     settle();
     assert_eq!(rig.count("scene:true"), 0, "still compacting");
     *now.lock().unwrap() = Now::Empty;
-    rig.clock.advance(PROBE_MS);
-    wait_for("the scene", || rig.count("scene:true") == 1);
+    probed(&rig);
     assert_eq!(rig.count("session.configure"), configured, "set once");
     rig.stage.off(&rig.client);
 }
