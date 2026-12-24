@@ -87,6 +87,7 @@ fn the_record_and_the_status_lines_read_the_sieve_stats() {
         incoming,
         sieve,
         withheld: 3,
+        engine_late: 4,
         replies: Replies {
             judged: 5,
             accepted: 2,
@@ -105,6 +106,7 @@ fn the_record_and_the_status_lines_read_the_sieve_stats() {
             "digests": {"echo": 4, "small_gifts": 5},
             "dropped": {"banned": 6, "emoticon": 7, "empty": 8, "echo": 9, "pool_full": 10, "pool_expired": 11},
             "withheld": 3,
+            "engine_late": 4,
             "judged": 5,
             "accepted": 2,
             "late": 3,
@@ -116,7 +118,7 @@ fn the_record_and_the_status_lines_read_the_sieve_stats() {
         lines("zh", &watch, Judge::Model),
         [
             "连接交来：弹幕 12、礼物 2、醒目留言 0、上舰 0、进场 40、关注 0、分享 0、别的 0",
-            "给 AI 看的行：付费 1、点名 2、普通 3；摘要：刷屏 4、小礼物 5；没念的句子 3",
+            "给 AI 看的行：付费 1、点名 2、普通 3；摘要：刷屏 4、小礼物 5；没念的句子 3；等太久没轮到回答的 4 条",
             "筛子丢掉：禁词 6、表情 7、空的 8、刷屏合并 9、候选池满 10、等太久 11",
             "判断 5 次，其中要接 2 次；等判断太久没用上 3 条；引擎排满没交出去 7 条",
         ]
@@ -132,5 +134,12 @@ fn the_record_and_the_status_lines_read_the_sieve_stats() {
             assert!(last.contains('7') && !last.contains('{'), "{last}");
             assert_eq!(last.contains('5'), judge == Judge::Model, "{last}");
         }
+        // 没念的（3）后面是等太久没轮到回答的（施工 LV-71）：两个数分开。
+        let out = &lines(language, &watch, Judge::Model)[1];
+        let numbers: Vec<&str> = out
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|n| !n.is_empty())
+            .collect();
+        assert_eq!(numbers, ["1", "2", "3", "4", "5", "3", "4"], "{out}");
     }
 }

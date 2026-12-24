@@ -13,7 +13,7 @@ use crate::words::INTRO;
 /// 文件名。
 pub const FILE: &str = "intro.json";
 
-/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（第七版，施工 LV-61），指纹跟着换，记着
+/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（第八版，施工 LV-71），指纹跟着换，记着
 /// 以前哪一版的都补记。
 #[must_use]
 pub fn mark() -> String {
@@ -118,22 +118,24 @@ mod tests {
         assert_eq!(notes(&core), 2);
     }
 
-    /// 会话里记着第六版（施工 LV-32 的原文）的：开的时候补记第七版一次，再开不补；记着第七版的不补（施工 LV-61）。
+    /// 会话里记着第七版（施工 LV-61 的原文）的：开的时候补记第八版一次，再开不补；记着第八版的不补（施工 LV-71）。
     #[test]
-    fn a_session_with_the_sixth_version_gets_the_seventh_once() {
-        let lv32 = include_str!("../../../docs/construction/LV-32-直播说明第六版.md");
-        let sixth = lv32
-            .split("\n```text\n")
+    fn a_session_with_the_seventh_version_gets_the_eighth_once() {
+        let lv61 = include_str!(
+            "../../../docs/construction/LV-61-长的活交给后台的子代理、思考程度并进来.md"
+        );
+        let seventh = lv61
+            .split("\n## 第七版全文\n\n```text\n")
             .nth(1)
             .and_then(|rest| rest.split("\n```\n").next())
             .unwrap();
-        assert_ne!(sixth, INTRO);
+        assert_ne!(seventh, INTRO);
         let (core, client) = rig();
         core.answer("venue.session", |_| {
             Ok(json!({"session": "s1", "created": false}))
         });
-        let dir = TempDir::new("intro-sixth");
-        let marks = json!({"s1": fingerprint(sixth), "s2": mark()});
+        let dir = TempDir::new("intro-seventh");
+        let marks = json!({"s1": fingerprint(seventh), "s2": mark()});
         std::fs::write(dir.path().join(FILE), marks.to_string()).unwrap();
         let settings = Settings::default();
         let standing = crate::standing::Standing::default();
@@ -152,6 +154,6 @@ mod tests {
             Ok(json!({"session": "s2", "created": false}))
         });
         crate::scene::open(&client, 90002, &settings, Some(dir.path()), &standing).unwrap();
-        assert_eq!(notes(&core), 1, "the seventh version is not noted again");
+        assert_eq!(notes(&core), 1, "the eighth version is not noted again");
     }
 }

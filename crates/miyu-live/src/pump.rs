@@ -65,6 +65,8 @@ pub struct Watch {
     pub incoming: Incoming,
     /// 对话引擎推来的「带了禁词、没念」的句子（`withheld`）有几句。
     pub withheld: u64,
+    /// 对话引擎推来的「等太久、没轮到」（`dropped`，`why` 是 `late`）有几条（施工 LV-71）。
+    pub engine_late: u64,
     /// 判断了几次、要接几次、引擎排满没交出去几条（施工 LV-35 戊；记行的那一头写）。
     pub replies: traffic::Replies,
     /// 筛子现在生效的每分钟处理的弹幕（施工 LV-41 乙；弹幕的那一头写）。

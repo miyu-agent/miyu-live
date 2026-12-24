@@ -136,6 +136,46 @@ fn on_status_tells_the_rule_and_the_counts() {
     }
 }
 
+/// 引擎推来的 `dropped`（施工 LV-71）：`why` 是 `late` 的在 `status` 里单独一个数（JSON 的 `engine_late` 和「给 AI 看的
+/// 行」那一句的末尾，三种语言），别的原因的不数；没念的句子、等判断太久、引擎排满的数不动。
+#[test]
+fn status_tells_the_lines_that_waited_too_long() {
+    let rig = rig("svc-reply-late", json!({"live.room": "90001"}), false);
+    assert_eq!(method(&rig.core, "on", json!({"now": true}))["room"], 90001);
+    let events = json!([
+        {"kind": "dropped", "seq": 10, "why": "late", "at": 5},
+        {"kind": "dropped", "seq": 11, "why": "late", "at": 5},
+        {"kind": "dropped", "seq": 12, "why": "silent", "at": 5},
+    ]);
+    let got = method(&rig.core, "stage.event", json!({"events": events}));
+    assert_eq!(got, json!({}));
+    let status = method(&rig.core, "status", json!({}));
+    let traffic = &status["traffic"];
+    assert_eq!(traffic["engine_late"], 2, "{status}");
+    for other in ["withheld", "late", "busy"] {
+        assert_eq!(traffic[other], 0, "{other}: {status}");
+    }
+    let said = line_starting(&status, "给 AI 看的行：");
+    assert!(
+        said.ends_with("；没念的句子 0；等太久没轮到回答的 2 条"),
+        "{said}"
+    );
+    for (language, end) in [
+        ("en", "lines not answered because they waited too long 2"),
+        ("ja", "順番が来ず時間切れで答えなかった行 2"),
+    ] {
+        let status = rig.core.request(
+            "method.call",
+            json!({"method": "status", "language": language, "params": {}}),
+        );
+        assert!(
+            lines(&status).iter().any(|line| line.ends_with(end)),
+            "{status}"
+        );
+    }
+    method(&rig.core, "off", json!({}));
+}
+
 /// 开着时推来 `reply.judge` 改成都接：之前那一条问了判官，之后的不问、直接告诉引擎；改回由模型判断又问。
 #[test]
 fn a_pushed_rule_applies_to_later_lines() {

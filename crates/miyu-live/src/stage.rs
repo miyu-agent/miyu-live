@@ -323,18 +323,23 @@ impl Stage {
         Some(venue)
     }
 
-    /// 对话引擎推来的字幕事件：数里面的「没念」（`withheld`），记进这一次 `on` 的流量。别的事件不数（以前的「说满停下」
-    /// `capped` 也是，施工 LV-28 甲）。开着的时候整批排进记行的那一头，记进 AI 最近说了的几轮（判官的条件用，施工
-    /// LV-35 丁）。
+    /// 对话引擎推来的字幕事件：数里面的「没念」（`withheld`）和「等太久、没轮到」（`dropped`，`why` 是 `late`，施工
+    /// LV-71），分开记进这一次 `on` 的流量。别的事件不数（以前的「说满停下」`capped` 也是，施工 LV-28 甲；别的原因的
+    /// `dropped` 也是）。开着的时候整批排进记行的那一头，记进 AI 最近说了的几轮（判官的条件用，施工 LV-35 丁）。
     pub fn note_events(&self, events: &[Value]) {
         let withheld = events
             .iter()
             .filter(|event| event["kind"] == "withheld")
             .count() as u64;
         self.note_withheld(withheld);
+        let late = events
+            .iter()
+            .filter(|event| event["kind"] == "dropped" && event["why"] == "late")
+            .count() as u64;
         if !events.is_empty()
             && let Some(now) = lock(&self.running).as_ref()
         {
+            lock(&now.watch).engine_late += late;
             now.inbox.signal(Signal::Engine(events.to_vec()));
         }
     }

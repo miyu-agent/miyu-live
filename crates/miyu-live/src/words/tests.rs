@@ -148,9 +148,10 @@ fn text_block<'a>(order: &'a str, heading: &str) -> &'a str {
     blocks[0]
 }
 
-/// 固定的字和施工单的引文一字不差（施工单和代码同一个提交，改一边这里就红）。直播的说明是第七版（施工 LV-61）：和
-/// LV-61「第七版全文」那一节唯一的 `text` 代码块相同；把 LV-61 甲那一节唯一的 `text` 代码块（加的三句）连同前面的一个
-/// 空格去掉，和 LV-32（第六版）「改什么」那一节唯一的 `text` 代码块相同，三句紧接在第四句后面。工具的说明照 LV-10 第三节丙。
+/// 固定的字和施工单的引文一字不差（施工单和代码同一个提交，改一边这里就红）。直播的说明是第八版（施工 LV-71）：和
+/// LV-71「第八版全文」那一节唯一的 `text` 代码块相同；把 LV-71「改什么」那一节唯一的 `text` 代码块（加的两句）连同前面的
+/// 一个空格去掉，和 LV-61「第七版全文」那一节的相同，两句紧接在「Talking with chat …」那一句后面。第七版照旧是 LV-32
+/// （第六版）「改什么」那一节的加上 LV-61 甲那一节的三句，三句紧接在第四句后面。工具的说明照 LV-10 第三节丙。
 #[test]
 fn the_fixed_texts_are_verbatim_from_the_order() {
     let lv10 = include_str!("../../../../docs/construction/LV-10-直播包.md");
@@ -158,17 +159,28 @@ fn the_fixed_texts_are_verbatim_from_the_order() {
     let lv61 = include_str!(
         "../../../../docs/construction/LV-61-长的活交给后台的子代理、思考程度并进来.md"
     );
-    assert_eq!(INTRO, text_block(lv61, "## 第七版全文"), "INTRO");
-    let sixth = text_block(lv32, "## 改什么");
-    let three = text_block(lv61, "### 甲、直播的说明第七版");
-    let fourth = "wait until it ends.";
-    let at = sixth.find(fourth).unwrap() + fourth.len();
+    let lv71 = include_str!("../../../../docs/construction/LV-71-主播回过的弹幕不用再回.md");
+    let after = |text: &str, sentence: &str, added: &str| {
+        let at = text.find(sentence).unwrap() + sentence.len();
+        format!("{} {added}{}", &text[..at], &text[at..])
+    };
+    assert_eq!(INTRO, text_block(lv71, "## 第八版全文"), "INTRO");
+    let seventh = text_block(lv61, "## 第七版全文");
+    let two = text_block(lv71, "## 改什么");
     assert_eq!(
         INTRO,
-        format!("{} {three}{}", &sixth[..at], &sixth[at..]),
+        after(seventh, "whether or not they are addressed to you.", two),
+        "the seventh version with the two sentences after the one about talking with chat"
+    );
+    assert_eq!(INTRO.replacen(&format!(" {two}"), "", 1), seventh);
+    let sixth = text_block(lv32, "## 改什么");
+    let three = text_block(lv61, "### 甲、直播的说明第七版");
+    assert_eq!(
+        seventh,
+        after(sixth, "wait until it ends.", three),
         "the sixth version with the three sentences after the fourth"
     );
-    assert_eq!(INTRO.replacen(&format!(" {three}"), "", 1), sixth);
+    assert_eq!(seventh.replacen(&format!(" {three}"), "", 1), sixth);
     assert!(lv10.contains(&format!("\n> {LOGIN_TOOL}\n")), "LOGIN_TOOL");
-    assert_eq!(INTRO.len(), 2335);
+    assert_eq!(INTRO.len(), 2525);
 }

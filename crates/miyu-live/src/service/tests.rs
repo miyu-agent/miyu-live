@@ -373,13 +373,11 @@ fn withheld_is_counted_and_the_banned_words_never_show() {
     assert_eq!(got, json!({}));
     let status = method(&rig.core, "status", json!({}));
     assert_eq!(status["traffic"]["withheld"], 1);
-    assert!(
-        status["text"]
-            .as_array()
+    assert!(status["text"].as_array().unwrap().iter().any(|line| {
+        line.as_str()
             .unwrap()
-            .iter()
-            .any(|line| { line.as_str().unwrap().ends_with("没念的句子 1") })
-    );
+            .ends_with("没念的句子 1；等太久没轮到回答的 0 条")
+    }));
     let log_path = rig.dir.path().join(crate::eventlog::FILE);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while !std::fs::read_to_string(&log_path)

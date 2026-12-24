@@ -8,11 +8,12 @@ use super::{manifest, quoted};
 /// `v2026.12.1-rc.1`）。
 const MIYU: &str = "2026.12.4";
 
-/// 这一版（施工 LV-61 丙）。
-const VERSION: &str = "0.1.3";
+/// 这一版（施工 LV-71）。
+const VERSION: &str = "0.1.4";
 
-/// 依赖：总线上的 `conversation` 由语音助手提供，0.1.8 起只在主线上写（语音仓库施工 LV-60）。
-const DEPENDS: &str = r#"["voice-assistant>=0.1.8"]"#;
+/// 依赖：总线上的 `conversation` 由语音助手提供，0.1.8 起只在主线上写（语音仓库施工 LV-60），0.1.10 起普通弹幕先让主播
+/// 回、轮到 AI 说了才写（语音仓库施工 LV-70）。
+const DEPENDS: &str = r#"["voice-assistant>=0.1.10"]"#;
 
 /// 源码仓库。
 const UPSTREAM: &str = "https://github.com/miyu-agent/miyu-live";

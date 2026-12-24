@@ -144,6 +144,30 @@ fn withheld_sentences_count_while_on() {
     stage.off(&client);
 }
 
+/// 引擎推来的 `dropped`（施工 LV-71）：`why` 是 `late` 的单独数，只记进开着的这一次的流量；别的原因的不数，也不算进
+/// 「没念」、等判断太久、引擎排满。
+#[test]
+fn lines_dropped_late_count_apart_while_on() {
+    let (_core, client) = rig();
+    let room = FakeRoom::default();
+    let stage = stage(&room);
+    let late = |seq: u64| json!({"kind": "dropped", "seq": seq, "why": "late", "at": 5});
+    stage.note_events(&[late(9)]);
+    stage.on(&client, Some(1), &with(&[]), None).unwrap();
+    stage.note_events(&[
+        late(10),
+        json!({"kind": "dropped", "seq": 11, "why": "silent", "at": 5}),
+        json!({"kind": "dropped", "seq": 12, "why": "preempted", "at": 5}),
+        json!({"kind": "withheld", "round": 1, "id": 2, "at": 5}),
+    ]);
+    stage.note_events(&[late(13)]);
+    let watch = stage.snapshot().unwrap().watch;
+    assert_eq!(watch.engine_late, 2);
+    assert_eq!(watch.withheld, 1);
+    assert_eq!(watch.replies, crate::traffic::Replies::default());
+    stage.off(&client);
+}
+
 /// 开着的时候引擎的宿主重启了（`write` 回 `no_scene`）：记行的那一头重交场景，带的是 `on` 时的那一份禁词。
 #[test]
 fn a_rescene_while_on_carries_the_words_from_on() {

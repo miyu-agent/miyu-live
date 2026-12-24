@@ -2,9 +2,10 @@
 //!
 //! 进来的照 `live-bili` 交来的事件数（[`Incoming`]）；出去的、丢掉的读筛子自己的记数（`live_sieve::Stats`），不在这里
 //! 重算筛子的逻辑；「没念的句子」是对话引擎推来的 `withheld` 的条数（施工 LV-15）；判断了几次、其中要接几次、引擎排满
-//! 没交出去几条是记行的那一头记的（施工 LV-35 戊，[`Replies`]）；`off_air` 是没在播的时候来了、没交给 AI 的弹幕和礼物
-//! （施工 LV-64，`Watch::off_air`；`status` 里在在不在播那一句里说）。`miyu live status` 印一段，`events.jsonl` 里每分钟
-//! 记一条同样内容的。
+//! 没交出去几条是记行的那一头记的（施工 LV-35 戊，[`Replies`]）；交给引擎以后等太久、没轮到回答的（`engine_late`）是引擎
+//! 推来的 `why` 为 `late` 的 `dropped` 的条数（施工 LV-71），和等判断太久的（`late`）分开；`off_air` 是没在播的时候来了、
+//! 没交给 AI 的弹幕和礼物（施工 LV-64，`Watch::off_air`；`status` 里在在不在播那一句里说）。`miyu live status` 印一段，
+//! `events.jsonl` 里每分钟记一条同样内容的。
 
 use live_event::Event;
 use serde_json::{Value, json};
@@ -82,6 +83,7 @@ pub fn json(watch: &Watch) -> Value {
         "dropped": {"banned": sieve.banned, "emoticon": sieve.emoticon, "empty": sieve.empty,
                     "echo": sieve.echo, "pool_full": sieve.pool_full, "pool_expired": sieve.pool_expired},
         "withheld": watch.withheld,
+        "engine_late": watch.engine_late,
         "judged": watch.replies.judged,
         "accepted": watch.replies.accepted,
         "late": watch.replies.late,
@@ -122,6 +124,7 @@ pub fn lines(language: &str, watch: &Watch, judge: Judge) -> Vec<String> {
                 sieve.out_echo,
                 sieve.out_small_gifts,
                 watch.withheld,
+                watch.engine_late,
             ],
         ),
         tell(

@@ -14,7 +14,7 @@ You need the following before you use the live package:
 
 | What | Notes |
 |---|---|
-| Voice assistant (`voice-assistant`) | The live package speaks through the voice assistant's conversation engine and needs version 0.1.8 or newer. Installing the live package from the package source also installs the voice assistant, together with the voice input and read-aloud packages it depends on. |
+| Voice assistant (`voice-assistant`) | The live package speaks through the voice assistant's conversation engine and needs version 0.1.10 or newer. Installing the live package from the package source also installs the voice assistant, together with the voice input and read-aloud packages it depends on. |
 | A read-aloud engine | The AI's answers are read aloud by the read-aloud package (`say`), so set up its engine in the read-aloud settings first. |
 | A microphone | Optional. You only need one if the AI should hear you speak. |
 | Miyu 2026.12.4 or newer | Older versions of Miyu cannot read the live package's manifest. |
@@ -116,6 +116,7 @@ Not every chat message reaches the AI. The chat is filtered by these rules:
 
 - Rate limit: at most `Chat handled per minute` ordinary messages are handled per minute; the rest are dropped and the AI never sees them. Messages that are only emotes, and empty messages, are not passed to the AI; repeated spam is merged into one summary.
 - The model decides: when `The model decides` is chosen, each ordinary message is first checked by a lightweight model, and killjoy, absurd or disgusting ones are not answered.
+- You answer first: an ordinary message waits a few seconds so that you can answer it first; the AI usually doesn't answer a message you have already answered. Messages that call the AI by name, paid messages and gifts don't wait.
 - Paid content: paid messages and gifts are not counted against the rate limit and are not checked by the model. When gifts from one viewer add up to `Thank gifts from`, the AI thanks that viewer by name; smaller gifts are summed up together.
 - Banned words: chat that contains a banned word is not passed to the AI; in a paid message only the text is removed. A sentence in the AI's answer that contains a banned word is not read aloud and is not shown in the subtitles.
 
