@@ -180,10 +180,12 @@ fn the_fixed_texts_are_verbatim_from_the_order() {
     assert_eq!(changes.len(), 2);
     assert!(lv77.contains(&format!("「{NOT_THE_PICTURE}」")));
     assert_eq!(eighth.matches(NOT_THE_PICTURE).count(), 1);
+    let last = text_block(lv77, "## 发布以前又加的一句（2026-12-24）");
+    let ninth = after(eighth, fourth, changes[0]).replace(NOT_THE_PICTURE, changes[1]);
     assert_eq!(
         INTRO,
-        after(eighth, fourth, changes[0]).replace(NOT_THE_PICTURE, changes[1]),
-        "the eighth version with one passage added and one sentence replaced"
+        after(&ninth, "usually left without another reply.", last),
+        "the eighth version with one passage added, one sentence replaced and two sentences added"
     );
     let seventh = text_block(lv61, "## 第七版全文");
     let two = text_block(lv71, "## 改什么");
@@ -200,7 +202,7 @@ fn the_fixed_texts_are_verbatim_from_the_order() {
         "the sixth version with the three sentences after the fourth"
     );
     assert!(lv10.contains(&format!("\n> {LOGIN_TOOL}\n")), "LOGIN_TOOL");
-    assert_eq!(INTRO.len(), 3605);
+    assert_eq!(INTRO.len(), 3778);
     // 核心的 `session.note` 一块最多 4 KiB。
     assert!(INTRO.len() <= 4096);
 }
