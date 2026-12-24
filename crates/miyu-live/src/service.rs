@@ -29,6 +29,7 @@ use crate::human::{Say, say};
 use crate::login::{Answer, Failed, Login, Passport, Vault};
 use crate::pump::Link;
 use crate::scene::{BANNED_MAX, BANNED_WORD_MAX, Refused, TooMuch};
+use crate::screen::{self, Screen};
 use crate::settings::{self, Settings};
 use crate::source::Opener;
 use crate::stage::{OnError, Stage};
@@ -42,6 +43,8 @@ pub struct Service {
     passport: Arc<dyn Passport>,
     vault: Arc<dyn Vault>,
     board: Board,
+    /// 直播画面（施工 LV-80）。
+    screen: Screen,
     log: Arc<EventLog>,
     /// 测试的假直播间开着：不发网络请求（不查登录态）。
     offline: bool,
@@ -78,6 +81,7 @@ impl Service {
             passport,
             vault,
             keep: keep::Keep::new(Arc::clone(&clock)),
+            screen: look::screen(&log, &clock),
             board: Board::start(state, Arc::clone(&log), clock),
             log,
             offline,
@@ -146,6 +150,7 @@ impl Service {
                 .board
                 .set_width(Settings::from_config(&core.config()).subtitle_width);
             service.stage.note_events(&events);
+            service.screen.heard(&events);
             // 主线被清空了：补记直播的说明（施工 LV-52）。
             service.stage.cleared(core, &events);
             if !service.board.push(events) {
@@ -155,11 +160,13 @@ impl Service {
             }
             Ok(json!({}))
         });
+        self.look_method(ext);
         self.listen(ext);
         let service = Arc::clone(self);
         ext.on_config(move |changed, core| {
             sandbox::pushed(&service.stage, core, changed);
             model::pushed(&service.stage, core, changed);
+            screen::pushed(&service.stage, core, changed);
             reply::pushed(&service.stage, core, changed);
             service.stage.budget_pushed(core, changed);
             if settings::subtitle_changed(changed) {
@@ -290,6 +297,8 @@ impl Service {
         text.extend(said);
         // 对话模型（施工 LV-65）：选的不可用、改用了默认的才说。
         model::tell(language, snapshot.as_ref(), configured, &mut out, &mut text);
+        // 直播画面（施工 LV-80）。
+        self.tell_screen(language, configured.screen, &mut out, &mut text);
         // 接弹幕（施工 LV-35 戊）：由模型判断还是都接。
         let gone = snapshot
             .as_ref()
@@ -470,6 +479,7 @@ fn login_tool() -> Tool {
 
 mod bus;
 mod keep;
+mod look;
 mod on;
 #[cfg(test)]
 mod tests;

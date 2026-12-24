@@ -45,6 +45,8 @@ pub struct Settings {
     pub reply: Rules,
     /// 字幕每行最多多少个汉字的宽度，0 是不断行（施工 LV-44 戊）：默认 [`SUBTITLE_WIDTH`]。
     pub subtitle_width: u64,
+    /// 让 AI 看直播画面（施工 LV-80）：默认开。
+    pub screen: bool,
 }
 
 impl Default for Settings {
@@ -60,6 +62,7 @@ impl Default for Settings {
             sandbox: false,
             reply: Rules::default(),
             subtitle_width: SUBTITLE_WIDTH,
+            screen: true,
         }
     }
 }
@@ -78,6 +81,7 @@ const MODEL: &str = "session.model";
 const PERSONA: &str = "session.persona";
 const PRESET: &str = "session.preset";
 const SANDBOX: &str = "session.sandbox";
+const SCREEN: &str = "session.screen";
 const SUBTITLE_WIDTH_KEY: &str = "subtitle.width";
 
 fn key(name: &str) -> String {
@@ -88,6 +92,12 @@ fn key(name: &str) -> String {
 #[must_use]
 pub fn sandbox_changed(changed: &Map<String, Value>) -> bool {
     changed.contains_key(&key(SANDBOX))
+}
+
+/// 推来的改了的配置里有没有「让 AI 看直播画面」这一项（施工 LV-80）。
+#[must_use]
+pub fn screen_changed(changed: &Map<String, Value>) -> bool {
+    changed.contains_key(&key(SCREEN))
 }
 
 /// 推来的改了的配置里有没有直播会话的对话模型这一项（施工 LV-65：开着时当场给直播会话设上）。
@@ -193,6 +203,7 @@ impl Settings {
                 .get(&key(SUBTITLE_WIDTH_KEY))
                 .and_then(Value::as_u64)
                 .unwrap_or(defaults.subtitle_width),
+            screen: flag(SCREEN, defaults.screen),
         }
     }
 

@@ -1,0 +1,19 @@
+[package]
+name = "live-obs"
+description = "向 OBS 要一张它正在推的画面：经 OBS 自带的 WebSocket 服务（协议 5.x），地址和密码从 OBS 自己的配置读。"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 只连本机，不要 TLS；同步的，和 live-bili 用的是同一个库。
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+serde_json.workspace = true
+# 握手的应答（SHA-256 加盐）和图片的 base64，都是依赖树里本来就有的。
+sha2 = "0.11"
+base64 = "0.23"
+
+[lints]
+workspace = true

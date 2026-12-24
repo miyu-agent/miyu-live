@@ -139,7 +139,7 @@ fn no_scene_hands_the_scene_over_again_and_resends_once() {
     assert_eq!(
         got[2].1["params"],
         json!({"on": true, "venue": "live:90001", "session": "s1", "owner": "live:owner", "notify": "stage",
-               "plain_after_ms": 0})
+               "plain_after_ms": 0, "look": true})
     );
     assert_eq!(
         got[4].1,

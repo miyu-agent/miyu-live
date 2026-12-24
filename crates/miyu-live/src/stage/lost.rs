@@ -39,6 +39,24 @@ impl Stage {
         }
     }
 
+    /// 场景现在是不是交着、交的是不是会话 `session`（施工 LV-80：别的会话来要画面的不给）。
+    #[must_use]
+    pub fn has_scene(&self, session: &str) -> bool {
+        lock(&self.running)
+            .as_ref()
+            .is_some_and(|now| now.venue.session == session && lock(&now.air).is_handed())
+    }
+
+    /// 交着场景的重交一次（施工 LV-80：交的时候说的话变了）：和丢了场景重交走同一条路，没交着的什么都不做。
+    pub fn hand_anew(&self) {
+        if let Some(now) = lock(&self.running).as_ref() {
+            let mut air = lock(&now.air);
+            if air.handed_time().is_some_and(|time| air.lose(time)) {
+                now.inbox.signal(Signal::Air);
+            }
+        }
+    }
+
     /// 对话引擎重新就绪了：丢了场景、在等它的马上重交。
     pub fn engine_back(&self) {
         if let Some(now) = lock(&self.running).as_ref() {

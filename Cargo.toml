@@ -17,6 +17,7 @@ serde_json = "1"
 live-event = { path = "crates/live-event" }
 live-bili = { path = "crates/live-bili" }
 live-sieve = { path = "crates/live-sieve" }
+live-obs = { path = "crates/live-obs" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

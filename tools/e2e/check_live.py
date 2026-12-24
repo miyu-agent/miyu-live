@@ -65,7 +65,8 @@ if gift:
     expect("礼物那一行开了一轮", bool(started), f"turn.started 带 {gift[0]} 的有 {len(started)} 个；tail={started[0][3] if started else None}；在 on 以后 {started[0][4] - on:.1f} 秒" if started else "没有")
     later = [a for a in answers if a[0] > gift[0]]
     expect("礼物那一轮的回答说到送礼人的名字", any("样本观众丁" in a[1] for a in later[:3]), f"之后的回答：{[a[1] for a in later[:3]]}")
-voice = [u for u in users if u[2] == "live:owner" and u[4] != "欢迎大家来玩"]
+# 施工 LV-80：主播开口的那一轮，画面也记成主人，不算他说的。
+voice = [u for u in users if u[2] == "live:owner" and u[4] != "欢迎大家来玩" and not u[4].startswith("(picture of the stream at ")]
 expect("主播对着麦克风说的一句记成 live:owner", bool(voice), f"{[(v[0], v[3], v[4]) for v in voice]}")
 if voice:
     vt = [t for t in turns if voice[0][0] in (t[1] or [])]
@@ -169,3 +170,28 @@ expect("off 以前的 status 说在播、没在播时没交给 AI 的 1 条",
 on_status = open(d + "/status-on.txt", encoding="utf-8").read()
 reply_line = [l for l in on_status.splitlines() if l.startswith("接弹幕：")]
 expect("开播以后 status 里接弹幕是由模型判断", reply_line == ["接弹幕：由模型判断"], str(reply_line))
+
+# 施工 LV-80：每一轮开始以前会话里有一张画面（记成旁听、带图，在这一轮的 triggers 里）；画面没变的那一轮不另放，60 秒以内有上一张
+# 就行。观众的弹幕开的轮，画面一定不能记成主人；主播自己开口的那一轮记成主人。假的 OBS 收到了要小图、要大图的请求，它的密码不在
+# 直播包的日志、状态里。
+pictures = {}
+for e in events:
+    b = e.get("body") or {}
+    if e["kind"] == "message.user" and text(b).startswith("(picture of the stream at "):
+        pictures[e["seq"]] = (at(e), (e.get("by") or {}).get("id"), any(x.get("type") == "image" for x in b.get("blocks", [])))
+print("画面：", {seq: (round(t - on, 1), who, image) for seq, (t, who, image) in pictures.items()})
+expect("画面都带着图", bool(pictures) and all(image for _, _, image in pictures.values()), f"{len(pictures)} 张")
+live_turns = [t for t in turns if t[1]]
+blind = [t[0] for t in live_turns
+         if not set(t[1]) & set(pictures) and not any(0 <= t[4] - seen <= 60 for seen, _, _ in pictures.values())]
+expect("每一轮开始以前会话里有画面", bool(live_turns) and not blind, f"{len(live_turns)} 轮，没有画面的 {blind}")
+viewers = {u[0] for u in users if u[2] and u[2].startswith("live:u")}
+wrong = [t[0] for t in live_turns if set(t[1]) & viewers
+         and any(pictures[seq][1] == "live:owner" for seq in set(t[1]) & set(pictures))]
+expect("观众的弹幕开的轮，画面没有记成主人", not wrong, str(wrong))
+asked = [json.loads(l) for l in open(d + "/obs.log", encoding="utf-8")]
+kinds = {(a["type"], a["data"].get("imageFormat"), a["data"].get("imageWidth")) for a in asked}
+expect("向假的 OBS 要过小图和 1280 宽的大图", {("GetSourceScreenshot", "png", 64), ("GetSourceScreenshot", "jpg", 1280)} <= kinds, str(sorted(map(str, kinds))))
+leaked = [n for n, path in (("events.jsonl", log_path), ("status", d + "/status-before-off.txt")) if "FAKE-OBS-PASSWORD" in open(path, encoding="utf-8").read()]
+expect("OBS 的密码不在日志、状态里", not leaked, str(leaked))
+expect("off 以前的 status 说 AI 看得到画面", "直播画面：AI 看得到" in status, "")

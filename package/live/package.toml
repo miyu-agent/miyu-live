@@ -45,10 +45,10 @@ platform = "live"
 sessions = { en = "Live", zh = "直播", ja = "ライブ配信" }
 owner = "live:owner"
 
-# 对话引擎把字幕用的事件推给 stage.event。
+# 对话引擎把字幕用的事件推给 stage.event；开一轮以前向 stage.look 要一张现在的画面（施工 LV-80，语音仓库施工 LV-79）。
 [export]
 provides = ["stage"]
-methods = ["stage.event"]
+methods = ["stage.event", "stage.look"]
 
 # 对话引擎（施工 LV-58）：总线上的 conversation 由语音助手提供，0.1.7 起是并进语音助手的新引擎（语音仓库施工 LV-55），
 # 0.1.8 起所有的轮都在直播会话上一个接一个地写、不再自己分叉支线（语音仓库施工 LV-60，施工 LV-61 跟着改了下限），
@@ -222,3 +222,13 @@ layers = ["system"]
 applies = "now"
 name = { en = "Sandbox", zh = "沙盒", ja = "サンドボックス" }
 description = { en = "When off, every turn runs at the session's permission level, so chat replies can use everything. When on, only what you ask at the microphone can; the rest stays in the session's working folder.", zh = "关着时，直播会话里的每一轮都照会话的权限级别进行，观众的弹幕引起的回答也能使用全部功能。开启后，只有你对着麦克风直接让 AI 做的事可以使用全部功能，别的只能在会话的工作目录里读写文件、执行命令。", ja = "オフのとき、すべてのターンがセッションの権限で動き、コメントへの返答も全機能を使えます。オンにすると、マイクで頼んだことだけが全機能を使え、ほかは作業フォルダー内に限られます。" }
+
+# 让 AI 看直播画面（施工 LV-80）：对话引擎每开一轮以前要一张，从 OBS 自带的 WebSocket 服务器拿，地址和密码读 OBS 自己的配置，
+# 这里不用填。开着时打开它要重交一次场景（引擎才知道能要），正在说的那一句会停下。
+[settings.session.screen]
+type = "bool"
+default = true
+layers = ["system"]
+applies = "now"
+name = { en = "Let the AI see the stream", zh = "让 AI 看直播画面", ja = "AI に配信画面を見せる" }
+description = { en = "Before each answer the AI looks at the picture OBS is streaming. Turn on Tools → WebSocket Server Settings → Enable WebSocket server in OBS. Pictures are sent to the models you configured.", zh = "AI 每次回答以前先看一眼 OBS 正在推的画面。需要在 OBS 的菜单 工具 → WebSocket 服务器设置 里勾选「开启 WebSocket 服务器」。图片会发给你配置的模型。", ja = "AI は答える前に OBS が配信中の画面を見ます。OBS の ツール → WebSocket サーバー設定 でサーバーを有効にしてください。画像は設定したモデルに送られます。" }

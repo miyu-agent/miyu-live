@@ -3,8 +3,8 @@
 
 use super::{SLIDERS, Table, manifest, quoted};
 
-/// 这几项的中文说明照施工单原文（沙盒的照施工 LV-41 己，对话模型的照施工 LV-65）。
-const DESCRIPTIONS: [(&str, &str); 9] = [
+/// 这几项的中文说明照施工单原文（沙盒的照施工 LV-41 己，对话模型的照施工 LV-65，直播画面的照施工 LV-80）。
+const DESCRIPTIONS: [(&str, &str); 10] = [
     (
         "judge.effort",
         "判断用的模型思考多少。档位是所选模型自己的；不思考最快，思考得多的档位判一次可能超过 10 秒的时限，超时的弹幕照判不了处理。",
@@ -40,6 +40,10 @@ const DESCRIPTIONS: [(&str, &str); 9] = [
     (
         "session.sandbox",
         "关着时，直播会话里的每一轮都照会话的权限级别进行，观众的弹幕引起的回答也能使用全部功能。开启后，只有你对着麦克风直接让 AI 做的事可以使用全部功能，别的只能在会话的工作目录里读写文件、执行命令。",
+    ),
+    (
+        "session.screen",
+        "AI 每次回答以前先看一眼 OBS 正在推的画面。需要在 OBS 的菜单 工具 → WebSocket 服务器设置 里勾选「开启 WebSocket 服务器」。图片会发给你配置的模型。",
     ),
 ];
 
@@ -106,8 +110,8 @@ fn the_descriptions_fit_the_settings_page() {
     }
     assert_eq!(
         checked,
-        9 * 3 + 2 * 3,
-        "nine items, two choices, three languages"
+        10 * 3 + 2 * 3,
+        "ten items, two choices, three languages"
     );
     assert_eq!(width("AI 看不到。"), 3 + 8);
     for (key, description) in DESCRIPTIONS {

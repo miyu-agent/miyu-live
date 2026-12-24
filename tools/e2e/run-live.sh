@@ -10,7 +10,8 @@
 # 提交和编好的程序）、TALK_AUDIO（LV-1 的 16 kHz 单声道录音，男的是主播）、TALK_ASR（SenseVoice 模型目录）、
 # TALK_VAD（silero_vad.onnx）、TALK_SPK（wespeaker_zh_cnceleb_resnet34.onnx）、TALK_KWS（解开的
 # sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01 目录：唤醒词的模型，语音助手起来要它）。可选：MIYU_BIN（默认 PATH 里的 miyu）、
-# PROFILE（debug）、VOICE_BIN（语音那三个程序在哪个目录，默认 $VOICE_WT/target/$PROFILE）、CHAT_PORT、TTS_PORT。
+# PROFILE（debug）、VOICE_BIN（语音那三个程序在哪个目录，默认 $VOICE_WT/target/$PROFILE）、CHAT_PORT、TTS_PORT、OBS_PORT。
+# 直播画面（施工 LV-80）：假的 OBS（fake_obs.py）写一份假的配置，直播包照 XDG_CONFIG_HOME 找到它；不碰这台机器上真的 OBS。
 # 时间线（直播间的事件从包连上直播间起算：填上直播间号的那一下包就自己连，施工 LV-40）：连上时房间信息说没在播（施工
 # LV-64：只连着，不交场景；紧接着的 miyu live on 碰到已经开着的同一个直播间不重连，回话里说现在没在播），5 秒一条开播以前
 # 的弹幕（不该进会话），10 秒开播（这时才交场景；不用 miyu live on --now，那是人手动开、不看在不在播）；20、22、24 秒三条弹幕，30 秒 5 元的礼物（合并窗口 5 秒，35 秒出），40 秒主播
@@ -28,7 +29,7 @@ VB=${VOICE_BIN:-$W/target/$P}
 case "$S" in /*) ;; *) echo "MIYU_LIVE_E2E must be absolute" >&2; exit 2;; esac
 [ -z "$(ls -A "$MIYU_HOME" 2>/dev/null)" ] || { echo "MIYU_HOME is not empty: $MIYU_HOME" >&2; exit 2; }
 SRC=${TALK_AUDIO:?}; ASR=${TALK_ASR:?}; VAD=${TALK_VAD:?}; SPK=${TALK_SPK:?}; KWS=${TALK_KWS:?}
-CHAT=${CHAT_PORT:-18981}; TTS=${TTS_PORT:-18982}
+CHAT=${CHAT_PORT:-18981}; TTS=${TTS_PORT:-18982}; OBS=${OBS_PORT:-18983}
 D=$S/basic
 rm -rf -- "$D"; mkdir -p "$D/pkg"
 PIDS=()
@@ -39,7 +40,7 @@ stop_all() {
   wait 2>/dev/null
 }
 trap stop_all EXIT
-for port in $CHAT $TTS; do
+for port in $CHAT $TTS $OBS; do
   python3 -I -c "import socket,sys; s=socket.socket(); s.bind(('127.0.0.1', int(sys.argv[1])))" $port || { say "port $port is taken"; exit 1; }
 done
 
@@ -56,6 +57,11 @@ export MIYU_LIVE_TEST_FEED=$L/tools/e2e/feed/basic.jsonl MIYU_LIVE_TEST_SPEED=1 
 python3 -I $W/tools/e2e/record_paced.py $D/out.fifo $D > $D/record.log 2>&1 & PIDS+=($!)
 python3 -I $L/tools/e2e/fake_chat_live.py $CHAT $D/chat.log & PIDS+=($!)
 python3 -I $W/tools/e2e/fake_tts_sine.py $TTS $D/tts.log & PIDS+=($!)
+# 家目录也换掉：直播包另外会看家目录下面 Flatpak 那一份 OBS 的配置。
+export XDG_CONFIG_HOME=$D/config HOME=$D/home
+mkdir -p "$HOME"
+python3 -I $L/tools/e2e/fake_obs.py $OBS $D/config $D/obs.log > $D/obs.err 2>&1 & PIDS+=($!)
+for _ in $(seq 50); do [ -s $D/config/obs-studio/plugin_config/obs-websocket/config.json ] && break; sleep 0.1; done
 $M core > $D/core.log 2>&1 & PIDS+=($!)
 for _ in $(seq 100); do $M core status >/dev/null 2>&1 && break; sleep 0.2; done
 say "core: $($M core status --format json)"

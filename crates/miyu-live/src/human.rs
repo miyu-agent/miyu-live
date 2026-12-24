@@ -439,7 +439,12 @@ fn three(say: Say) -> Three {
 /// 照语言（`zh`、`en`、`ja`，别的照英文）挑一句，`{0}`、`{1}`…… 换成 `args`。
 #[must_use]
 pub fn say(language: &str, what: Say, args: &[&str]) -> String {
-    let [zh, en, ja] = three(what);
+    pick(language, three(what), args)
+}
+
+/// 从中文、英文、日文三句里照语言挑一句，填上 `args`（同 [`say`]）。
+#[must_use]
+pub fn pick(language: &str, [zh, en, ja]: [&str; 3], args: &[&str]) -> String {
     let mut text = match language {
         "zh" => zh,
         "ja" => ja,

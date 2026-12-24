@@ -46,6 +46,13 @@ fn the_manifest_is_ready_for_release() {
             assert!(!value.contains(word), "[{head}] {key}: {value}");
         }
     }
+    // 对话引擎调的两个方法：推事件、要画面（施工 LV-80）。
+    let export = table("export");
+    assert_eq!(export.get("provides"), Some("[\"stage\"]"));
+    assert_eq!(
+        export.get("methods"),
+        Some("[\"stage.event\", \"stage.look\"]")
+    );
     let depends = table("depends");
     assert_eq!(depends.get("packages"), Some(DEPENDS));
     assert_eq!(depends.keys.len(), 1, "only packages");

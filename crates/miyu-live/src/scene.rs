@@ -204,6 +204,10 @@ pub fn hand_over(
     if !banned.is_empty() {
         params["banned"] = banned.into();
     }
+    // 能给画面（施工 LV-80）：引擎开一轮以前来问 `stage.look`。设置里关着的不写这一格。
+    if Settings::from_config(&core.config()).screen {
+        params["look"] = true.into();
+    }
     let answer = engine(core, "scene", &params).map_err(|error| match code(&error).as_str() {
         "bad_params" if !banned.is_empty() => (Refused::TooOldForBanned, false),
         "bad_params" => (Refused::TooOldForRest, false),

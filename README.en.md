@@ -95,8 +95,9 @@ These are all the settings of the live package. You can change each one under `P
 | Persona | `live.session.persona` | not chosen | The persona used when the live session is created; the default persona when not chosen. |
 | Preset | `live.session.preset` | not chosen | The preset used when the live session is created; the default preset when not chosen. |
 | Sandbox | `live.session.sandbox` | off | See "Permissions" below. |
+| Let the AI see the stream | `live.session.screen` | on | See "The stream's picture" below. |
 
-The four items in the `When the model decides` section only appear when `Whether to answer a chat message` is set to `The model decides`. The room number, the chat model, the sandbox, the items about answering and deciding, the chat handled per minute and the subtitle width take effect as soon as you change them; the gift amount for thanks and the banned words take effect the next time the room is connected; the persona and the preset are used when the live session is created. Changing the chat model does not start a new live session; you can also change the live session's model by itself in the terminal interface or the web interface, and whichever was changed last applies.
+The four items in the `When the model decides` section only appear when `Whether to answer a chat message` is set to `The model decides`. The room number, the chat model, the sandbox, the stream picture, the items about answering and deciding, the chat handled per minute and the subtitle width take effect as soon as you change them; the gift amount for thanks and the banned words take effect the next time the room is connected; the persona and the preset are used when the live session is created. Changing the chat model does not start a new live session; you can also change the live session's model by itself in the terminal interface or the web interface, and whichever was changed last applies.
 
 ## Permissions
 
@@ -127,6 +128,23 @@ The chat that is picked, including the viewers' nicknames and messages, is sent 
 What you say is heard by the voice assistant. Whichever way of listening the voice assistant is set to, it keeps listening during the stream and goes back to your setting after the stream. Chat that you send in the room yourself is taken as said by the streamer.
 
 If you want the AI to tell who is speaking, register voices in the voice assistant's `People`: in the web interface, open `People` under Settings → Package backstage → Voice assistant, or run `miyu listen enroll <name>`. See the voice repository's documentation for details.
+
+## The stream's picture
+
+Before each answer the AI looks at the picture OBS is streaming, so you and the viewers can talk about what is on screen. The AI sees what the viewers see; windows that are not streamed are not visible to it.
+
+For the AI to see the picture, turn on OBS's built-in WebSocket server:
+
+1. In OBS, open `Tools` → `WebSocket Server Settings`, tick `Enable WebSocket server` and click `OK`.
+2. Run `miyu live status`; the `Stream picture:` line shows whether the AI can see the picture now.
+
+The live package reads the address and the password from OBS's configuration, so there is nothing to fill in.
+
+- When there is no picture, the AI answers as usual.
+- A picture that has hardly changed is not sent again until 60 seconds have passed since the last one.
+- Pictures are sent to the chat model of the live session. If that model cannot see images, Miyu uses the multimodal model you set to turn the picture into text.
+
+If you don't want the AI to see the picture, turn off `Let the AI see the stream` under `Live session` in the settings.
 
 ## Long tasks
 
@@ -170,7 +188,8 @@ The `Characters per subtitle line` setting decides how the two text files wrap; 
 
 - Only Bilibili live rooms are supported.
 - It builds on Linux, macOS and Windows, but it has only been used for real streams on Linux.
-- Co-streaming is not supported, and the AI cannot see the stream's picture.
+- Co-streaming is not supported.
+- The AI can only see the stream through OBS, and OBS has to run on the same computer as the live package.
 - The live session's context has a limit (82,000 tokens), so that the AI starts speaking sooner; in a long stream, earlier content is compacted into a summary. The limit is set the first time the live package connects; after that you can change it in the session with `/context`, and your change is not set back.
 
 ## Third-party components

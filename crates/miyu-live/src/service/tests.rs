@@ -15,6 +15,7 @@ use crate::words;
 
 struct Rig {
     core: FakeCore,
+    service: Arc<Service>,
     room: FakeRoom,
     passport: Arc<FakePassport>,
     dir: TempDir,
@@ -81,6 +82,7 @@ fn rig(name: &str, config: Value, stored: bool) -> Rig {
     crate::testing::plain_engine(&core);
     Rig {
         core,
+        service,
         room,
         passport,
         dir,
@@ -428,6 +430,7 @@ mod bus;
 mod captions;
 mod cleared;
 mod judge_model;
+mod look;
 mod model;
 mod off;
 mod removed;

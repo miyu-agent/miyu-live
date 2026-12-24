@@ -109,7 +109,7 @@ fn on_hands_over_and_off_stops_the_lines() {
     assert_eq!(
         got[5].1["params"],
         json!({"on": true, "venue": "live:90001", "session": "s1", "owner": "live:owner",
-               "notify": "stage", "plain_after_ms": 0})
+               "notify": "stage", "plain_after_ms": 0, "look": true})
     );
     assert_eq!(
         got[7].1,

@@ -224,7 +224,8 @@ fn on_status(rig: &Rig) -> Value {
 /// 各手加了 `"stale": 0`（重开时丢掉的）；施工 LV-49 乙在两份里各手加了「判断用的模型：跟随 Miyu 的设置」那一句（接弹幕
 /// 那一句后面），别的没动；施工 LV-64 在两份里各手加了 `"air": "forced"`、流量里的 `"off_air": 0` 和在不在播那一句（第一行
 /// 后面，`on` 方法是人手动开的；复核以后这里调的是 `on --now`，那一句跟着写 `miyu live on --now`）；施工 LV-71 在两份里各手加了
-/// 流量里的 `"engine_late": 0` 和「给 AI 看的行」那一句末尾的「；等太久没轮到回答的 0 条」。
+/// 流量里的 `"engine_late": 0` 和「给 AI 看的行」那一句末尾的「；等太久没轮到回答的 0 条」；施工 LV-80 在两份里各手加了
+/// `"screen"` 和直播画面那一句（沙盒那一句后面；测试里没有 OBS）。
 #[test]
 fn on_status_is_unchanged() {
     let named = rig("svc-on-named", Some(&encode(&fake_credentials())));
