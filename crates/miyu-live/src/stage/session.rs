@@ -13,7 +13,7 @@ use crate::scene::{self, Venue};
 use crate::settings::Settings;
 
 impl Stage {
-    /// `on` 的第 1 步：造会话（或者找回来），照设置设好对话模型（施工 LV-65），没设过上下文上限的设一次（施工 LV-74），起
+    /// `on` 的第 1 步：造会话（或者找回来），照设置设好对话模型（施工 LV-65），设上下文上限、或者记成等着压（施工 LV-74），起
     /// 标题。一起交回开好以后要不要再看一眼选的对话模型还在不在（[`crate::model::SessionModel::check`]）。
     pub(super) fn open(
         &self,

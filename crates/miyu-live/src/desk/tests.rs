@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use super::inbox::INBOX_MAX;
-use super::{Desk, Inbox, Next, Signal, Tally};
+use super::{Desk, Inbox, Tally};
 use crate::clock::ManualClock;
 use crate::eventlog::EventLog;
 use crate::judge::Referee;
@@ -173,20 +173,6 @@ fn other_refusals_are_counted() {
         (tally.write_failed, tally.send_failed, tally.rescened),
         (1, 1, 0)
     );
-}
-
-/// 要记的先不取（等会话压完再交场景，施工 LV-74）：别的照取，要记的留着，来了要记的也不接着等；之后照先后取得到。
-#[test]
-fn held_lines_stay_in_the_inbox() {
-    let inbox = Inbox::default();
-    let short = std::time::Duration::from_millis(20);
-    inbox.push(entry("live:u1", "甲", "一", Kind::Plain, &[]));
-    inbox.push(entry("live:u1", "甲", "二", Kind::Paid, &[]));
-    inbox.signal(Signal::Air);
-    assert!(matches!(inbox.next(short, true), Next::Signal(Signal::Air)));
-    assert!(matches!(inbox.next(short, true), Next::Idle));
-    assert_eq!(inbox.pop().unwrap().text, "一");
-    assert_eq!(inbox.pop().unwrap().text, "二");
 }
 
 /// 排满了丢最旧的不付费的；全是付费的丢新来的不付费的、照收付费的；关了以后不收、取完是 `None`。

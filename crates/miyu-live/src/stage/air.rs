@@ -8,6 +8,9 @@
 //! - 已经自己连着同一个直播间的 `on`（[`Stage::force`]）：场景还没交的马上交，交成了改成人手动开的；交不成的什么都不改、
 //!   交回原因，连接照旧。
 //!
+//! 交场景以前，还在压上下文的直播会话先叫停（施工 LV-74，[`crate::cap`]），一刻也不等；没在播、场景没交着的时候才压，也在
+//! [`Reopen::air`] 里拿着那把锁做，所以不会和交场景碰在一起。
+//!
 //! 交了、关了都在后台日志里记一条 `air`（`on`、现在是哪一种、会话），再叫 [`Stage::when_aired`] 的钩子。
 
 use std::sync::{Arc, Mutex};
@@ -16,8 +19,8 @@ use miyu_ext::Core;
 use serde_json::json;
 
 use super::{Aired, OnError, Reopen, Running, Stage, close, lock, stop};
-use crate::air::{Air, Plan};
-use crate::desk::{Inbox, Signal};
+use crate::air::{Air, Plan, View};
+use crate::desk::Inbox;
 use crate::eventlog::EventLog;
 use crate::scene::{self, Refused, Venue};
 
@@ -66,6 +69,7 @@ impl Stage {
         if !forced {
             return scene::names(core).map_err(OnError::Refused);
         }
+        self.cap.give_way(core, &venue.session);
         scene::hand_over(core, venue, banned).map_err(|(why, handed)| {
             if handed {
                 close(core, &self.log, venue);
@@ -89,12 +93,7 @@ impl Stage {
             lock(&now.air).force();
             return Ok(());
         }
-        // 会话还在压（施工 LV-74）：改成人手动开的，记行的那一头等它压完就交。
-        if self.cap.pressing(&now.venue.session) {
-            lock(&now.air).force();
-            now.inbox.signal(Signal::Air);
-            return Ok(());
-        }
+        self.cap.give_way(core, &now.venue.session);
         match scene::hand_over(core, &now.venue, banned) {
             Ok(_) => {
                 {
@@ -116,12 +115,13 @@ impl Stage {
 }
 
 impl Reopen {
-    /// 会话 `session` 可以交场景了没有：给它先压上下文的（施工 LV-74，[`crate::cap`]）等压完，`waiting` 是现在就要交。
-    pub fn ready(&self, core: &Core, session: &str, waiting: bool) -> bool {
-        self.cap.ready(core, session, waiting)
+    /// 会话 `session` 等着压上下文，并且到了该做的时候（施工 LV-74）。
+    pub fn due(&self, session: &str) -> bool {
+        self.cap.due(session)
     }
 
-    /// 记行的那一头（排队是 `inbox`，会话是 `venue`，禁词 `banned`）在此刻 `now`（单调的毫秒）照在不在播交、关场景。
+    /// 记行的那一头（排队是 `inbox`，会话是 `venue`，禁词 `banned`）在此刻 `now`（单调的毫秒）照在不在播交、关场景；没在播、
+    /// 场景没交着的，给等着压的会话压一次（施工 LV-74）。
     pub fn air(
         &self,
         core: &Core,
@@ -139,9 +139,21 @@ impl Reopen {
             Some(_) => return Handed::Nothing,
             None => return Handed::Stopped,
         };
-        let plan = lock(&air).plan(now);
+        let (plan, view) = {
+            let air = lock(&air);
+            (air.plan(now), air.view())
+        };
+        if plan == Plan::Hand {
+            self.cap.give_way(core, &venue.session);
+        }
         match plan {
-            Plan::Nothing => Handed::Nothing,
+            Plan::Nothing => {
+                // 下播还没过 10 秒的、丢了场景在重交的、还不知道在不在播的，都不是 `Waiting`。
+                if view == View::Waiting && self.cap.due(&venue.session) {
+                    self.cap.press(core, &venue.session);
+                }
+                Handed::Nothing
+            }
             Plan::Close => {
                 close(core, &self.log, venue);
                 lock(&air).set_handed(false);

@@ -33,7 +33,7 @@ start = "always"
 # act_for_external：造 live 场所的会话、替观众记旁听；packages.call：调 conversation.scene、conversation.write；
 # tools：本机会话里扫码登录的工具 live_login；sessions.drive：给直播会话起固定的标题「直播间 <房间号>」
 # （session.set_meta，施工 LV-40 补）、设对话模型（session.configure，施工 LV-65）、设一次上下文上限和先压一次
-# （session.configure、session.compact，施工 LV-74）。不要 notify：不发系统通知；不要 events.read：不读会话的内容和用量。
+# （session.configure、session.compact、叫停用的 session.interrupt，施工 LV-74）。不要 notify：不发系统通知；不要 events.read：不读会话的内容和用量。
 capabilities = ["act_for_external", "packages.call", "tools", "sessions.drive"]
 
 # 场所会话的平台：live:<房间号> 的群场所。owner：主播自己（弹幕里标了是主播的、引擎认出的主人的声音）。

@@ -5,13 +5,16 @@
 //! - **只设一次**：新造的会话造好就设；找回来的，状态目录的 [`FILE`] 里没有记过「给它设过」的设一次、记下。以后不再碰：人在
 //!   会话里用 `/context` 改了的照人的。会话现在的上限读不到（要 `events.read`，这个包不要这项能力），所以没记过的会话里
 //!   人以前自己设过的分不出来，会换成这里的。
-//! - **先压一次**：只在给找回来的会话第一次设的时候。它可能早就超过了新的压缩线，不先压，开播以后第一条弹幕要等它压。连上
-//!   直播间就压，没在播的时候没人等；要交场景的时候还没压完的先等着（[`Cap::ready`]），最多 [`WAIT_MS`]，到时间、出错都
-//!   照常交。新造的会话是空的，不压。
+//! - **压成了才设**：找回来的可能早就超过了新的压缩线，先设上限的话，每一轮开头都要先压，人一说话又把它打断，一直开不了口。
+//!   所以先只记成「等着压」（[`Cap::opened`]），没在播、场景没交着的时候才压（[`Cap::press`]），压完了、或者本来就没有能压的
+//!   才设。十几万 token 的压一次要一两分钟到四分钟，没有准。
+//! - **在播不等它**：要交场景的时候还没压完的，叫停、马上交（[`Cap::give_way`]），下播以后从头压。没压成以前会话照没有上限的
+//!   样子用。
 //! - **怎么知道压完了**：每 [`PROBE_MS`] 再调一次 `session.compact`：还在压的回 `turn_running`；压完了、没有新内容的回
 //!   `nothing_to_compact`，什么都不记（核心 `docs/zh/reference/sessions.md`）。又被收下的，是上一次没压成，或者这当中又
-//!   有了够压的新内容，这一次已经重新开始压：探到这里就停，不再探第三次。
+//!   有了够压的新内容：叫停这一次，到下次连上以前不再试，不会一遍一遍地压。
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -41,22 +44,16 @@ pub const CONTEXT: u64 = 105_000;
 pub const FILE: &str = "context.json";
 /// 多久探一次压完了没有。
 pub const PROBE_MS: u64 = 1_000;
-/// 要交场景的时候最多等多久压完：3 分钟。十五六万 token 的会话压一次量到过 80～103 秒；没压完就交出去的，人一说话引擎就打断手上的
-/// 一轮，压缩跟着断、从头再来，模拟直播里近五分钟没有开口。
-pub const WAIT_MS: u64 = 180_000;
-/// 设上限、开始压、探一次，各最多等核心多久。
+/// 设上限、压、探、叫停一次，各最多等核心多久。
 const CALL_WAIT: Duration = Duration::from_secs(5);
 
-/// 正在压的那一个会话。
-#[derive(Debug)]
+/// 等着压的一个会话。
+#[derive(Debug, Default)]
 struct Press {
-    session: String,
-    /// `session.compact` 收下过了；没有的是会话里正有一轮在跑，等它完了再压。
+    /// 这里开始的一次压缩，还没探到压完；没有的是还没开始，或者会话里正有别人的一轮在跑。
     started: bool,
-    /// 下一次什么时候探（单调的毫秒）。
+    /// 下一次什么时候调核心（单调的毫秒）。
     next: u64,
-    /// 从什么时候起等着交场景；没人等的是 `None`。
-    since: Option<u64>,
 }
 
 /// 给直播会话设上下文上限、先压一次的那一个。
@@ -65,7 +62,8 @@ pub struct Cap {
     dir: Option<PathBuf>,
     log: Arc<EventLog>,
     clock: Arc<dyn Clock>,
-    press: Mutex<Option<Press>>,
+    /// 等着压的会话。换到别的直播间、关了再开的，压到一半的还认得。
+    waiting: Mutex<HashMap<String, Press>>,
 }
 
 impl Cap {
@@ -76,119 +74,110 @@ impl Cap {
             dir: log.path().and_then(Path::parent).map(Path::to_path_buf),
             log,
             clock,
-            press: Mutex::new(None),
+            waiting: Mutex::default(),
         }
     }
 
-    /// 会话刚造好（`created`）或者找回来、交场景以前：没设过的设一次；找回来的设成了就开始压，不等它压完。不成的只写一行
-    /// 后台日志，不影响开直播，下一次开的时候再设。
+    /// 会话刚造好（`created`）的设一次；找回来、没设过的记成「等着压」，这里不调核心。不成的只写一行后台日志，不影响开直播。
     pub fn opened(&self, core: &Core, session: &str, created: bool) {
         // 没有状态目录的记不了，不能每次开都设一遍：只在新造的时候设。
         let done = self
             .dir
             .as_deref()
             .is_none_or(|dir| read(dir).contains_key(session));
-        if !created && done {
-            return;
-        }
-        let Some(context) = self.set(core, session) else {
-            return;
-        };
-        self.record(session, context);
         if created {
-            return;
+            self.set(core, session);
+        } else if !done {
+            self.waiting().entry(session.to_string()).or_default();
         }
-        *self.press() = Some(Press {
-            session: session.to_string(),
-            started: false,
-            next: self.clock.now_ms().saturating_add(PROBE_MS),
-            since: None,
-        });
-        self.probe(core, session);
     }
 
-    /// 会话 `session` 还在压（或者等着压）没有。只看记着的，不调核心。
+    /// 会话 `session` 等着压，并且到了该调核心的时候。只看记着的，不调核心。
     #[must_use]
-    pub fn pressing(&self, session: &str) -> bool {
-        self.press()
-            .as_ref()
-            .is_some_and(|press| press.session == session)
-    }
-
-    /// 记行的那一头每转一圈问一次：会话 `session` 可以交场景了没有。在压的到了时候探一次。`waiting` 是现在就要交：从头一次
-    /// 起最多等 [`WAIT_MS`]。
-    pub fn ready(&self, core: &Core, session: &str, waiting: bool) -> bool {
+    pub fn due(&self, session: &str) -> bool {
         let now = self.clock.now_ms();
-        {
-            let mut held = self.press();
-            let Some(press) = held.as_mut().filter(|press| press.session == session) else {
-                return true;
-            };
-            if waiting {
-                let since = *press.since.get_or_insert(now);
-                if now.saturating_sub(since) >= WAIT_MS {
-                    *held = None;
-                    self.note(session, "compact", "timeout");
-                    return true;
-                }
-            } else {
-                press.since = None;
-            }
-            if now < press.next {
-                return false;
-            }
-            press.next = now.saturating_add(PROBE_MS);
-        }
-        self.probe(core, session);
-        !self.pressing(session)
+        self.waiting()
+            .get(session)
+            .is_some_and(|press| press.next <= now)
     }
 
-    /// 调一次 `session.compact`：第一次收下的是开始压了；还有一轮在跑的（在压的也是一轮）接着等；别的都不等了。
-    fn probe(&self, core: &Core, session: &str) {
+    /// 没在播、场景没交着的时候才能叫：给等着压的会话调一次 `session.compact`。第一次收下的是开始压了；有一轮在跑（在压的也
+    /// 是一轮）接着等；没有能压的（压完了也是）设上限；别的都不再试，下次连上再来。
+    pub fn press(&self, core: &Core, session: &str) {
+        let started = {
+            let mut waiting = self.waiting();
+            let Some(press) = waiting.get_mut(session) else {
+                return;
+            };
+            press.next = self.clock.now_ms().saturating_add(PROBE_MS);
+            press.started
+        };
         let answer = core.call_within("session.compact", json!({"session": session}), CALL_WAIT);
-        let mut held = self.press();
-        let Some(press) = held.as_mut().filter(|press| press.session == session) else {
-            return;
-        };
         let said = match answer.map_err(|error| scene::code(&error)) {
-            Ok(_) if !press.started => {
-                press.started = true;
-                "started".to_string()
+            Ok(_) if !started => {
+                if let Some(press) = self.waiting().get_mut(session) {
+                    press.started = true;
+                }
+                self.note(session, "compact", "started");
+                return;
             }
+            Ok(_) => "started_again".to_string(),
             Err(reason) if reason == "turn_running" => return,
-            Ok(_) => {
-                *held = None;
-                "started_again".to_string()
-            }
-            Err(reason) => {
-                let done = press.started && reason == "nothing_to_compact";
-                *held = None;
-                if done { "done".to_string() } else { reason }
-            }
+            Err(reason) => reason,
         };
-        drop(held);
+        self.waiting().remove(session);
+        let done = said == "nothing_to_compact";
+        self.note(
+            session,
+            "compact",
+            if done && started { "done" } else { &said },
+        );
+        if done {
+            self.set(core, session);
+        } else if said == "started_again" {
+            self.interrupt(core, session);
+        }
+    }
+
+    /// 马上要交场景：这里开始的、还没压完的叫停，回到「等着压」。没开始过的不碰：在跑的是别人的一轮。
+    pub fn give_way(&self, core: &Core, session: &str) {
+        let started = self
+            .waiting()
+            .get_mut(session)
+            .is_some_and(|press| std::mem::take(&mut press.started));
+        if started {
+            self.interrupt(core, session);
+        }
+    }
+
+    /// 叫停这里开始的压缩。`not_running` 是刚好已经压完了：不要紧，下次没在播的时候会知道没有能压的，再设上限。
+    fn interrupt(&self, core: &Core, session: &str) {
+        let params = json!({"session": session, "queued": "send"});
+        let said = match core.call_within("session.interrupt", params, CALL_WAIT) {
+            Ok(_) => "interrupted".to_string(),
+            Err(error) => scene::code(&error),
+        };
         self.note(session, "compact", said);
     }
 
-    /// 设上限：太小的（`bad_params`，`data.min` 是最少要多少）照它再设一次。交回设成的那个数。
-    fn set(&self, core: &Core, session: &str) -> Option<u64> {
+    /// 设上限、记下：太小的（`bad_params`，`data.min` 是最少要多少）照它再设一次。不成的不记，下次连上再来。
+    fn set(&self, core: &Core, session: &str) {
         let mut context = CONTEXT;
         loop {
             let params = json!({"session": session, "context": context});
             let Err(error) = core.call_within("session.configure", params, CALL_WAIT) else {
                 self.note(session, "context", context);
-                return Some(context);
+                self.record(session, context);
+                return;
             };
             let reason = scene::code(&error);
             self.log.note_now(
                 "core",
                 json!({"method": "session.configure", "code": reason, "message": error.message}),
             );
-            let least = error.data["min"]
-                .as_u64()
-                .filter(|_| reason == "bad_params")?;
-            if context != CONTEXT || least <= CONTEXT {
-                return None;
+            let least = error.data["min"].as_u64().unwrap_or(0);
+            if reason != "bad_params" || context != CONTEXT || least <= CONTEXT {
+                return;
             }
             context = least;
         }
@@ -201,8 +190,8 @@ impl Cap {
         self.log.note_now("context", fields);
     }
 
-    fn press(&self) -> MutexGuard<'_, Option<Press>> {
-        self.press.lock().unwrap_or_else(PoisonError::into_inner)
+    fn waiting(&self) -> MutexGuard<'_, HashMap<String, Press>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// 记下：这个会话设过了。写不成的写一行后台日志：下次开会话会再设一次。

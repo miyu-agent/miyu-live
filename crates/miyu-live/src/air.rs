@@ -104,16 +104,13 @@ pub struct Air {
 }
 
 impl Air {
-    /// 人用 `miyu live on` 开的（`forced`）照 [`Air::forced`]，自己连的照 [`Air::waiting`]。`handed` 是场景交了没有：人手动开
-    /// 的也可能还没交（会话还在压，施工 LV-74），由记行的那一头交。
+    /// 人用 `miyu live on` 开的（`forced`）照 [`Air::forced`]，自己连的照 [`Air::waiting`]。
     #[must_use]
-    pub fn new(forced: bool, handed: bool) -> Air {
-        if handed {
-            return Air::forced();
-        }
-        Air {
-            forced,
-            ..Air::waiting()
+    pub fn new(forced: bool) -> Air {
+        if forced {
+            Air::forced()
+        } else {
+            Air::waiting()
         }
     }
 

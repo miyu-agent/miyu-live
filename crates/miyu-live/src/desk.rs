@@ -116,8 +116,6 @@ pub struct Desk {
     epoch: u64,
     /// 在不在播、场景交了没有（`on` 造的，和弹幕的那一头共用；没给的当成人手动开的，一直交着）。
     air: Arc<Mutex<Air>>,
-    /// 该交场景了，还在等会话压完（施工 LV-74）：要记的行先不取。
-    holding: bool,
 }
 
 impl Desk {
@@ -162,7 +160,6 @@ impl Desk {
             reopen: None,
             epoch: 0,
             air: Arc::new(Mutex::new(Air::forced())),
-            holding: false,
         }
     }
 
@@ -222,7 +219,7 @@ impl Desk {
         let inbox = Arc::clone(&self.inbox);
         loop {
             self.air_tick();
-            match inbox.next(WAIT, self.holding) {
+            match inbox.next(WAIT) {
                 Next::Closed => break,
                 Next::Entry(entry) => self.handle(&entry),
                 Next::Verdict(verdict) => self.verdict(&verdict),

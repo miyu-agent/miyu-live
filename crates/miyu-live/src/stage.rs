@@ -118,7 +118,7 @@ pub struct Stage {
     aired: Arc<Mutex<Option<Aired>>>,
     /// 直播会话照设置用哪个对话模型（施工 LV-65）。
     model: Arc<SessionModel>,
-    /// 直播会话的上下文上限，和第一次设的时候先压的那一次（施工 LV-74）。
+    /// 直播会话的上下文上限，和设以前没在播的时候压的那一次（施工 LV-74）。
     cap: Arc<Cap>,
 }
 
@@ -235,20 +235,18 @@ impl Stage {
             self.stop(core, previous);
         }
         let (venue, look) = self.open(core, room, settings)?;
-        // 会话还在压的（施工 LV-74）先不交，记行的那一头等它压完再交。
-        let hand = forced && !self.cap.pressing(&venue.session);
-        let names = self.hand_or_name(core, &venue, &settings.banned, hand)?;
+        let names = self.hand_or_name(core, &venue, &settings.banned, forced)?;
         let logged_in = credentials.is_some();
         let source = match self.opener.open(room, credentials) {
             Ok(source) => source,
             Err(why) => {
-                if hand {
+                if forced {
                     self.close(core, &venue);
                 }
                 return Err(OnError::Connect(why));
             }
         };
-        let air = Arc::new(Mutex::new(Air::new(forced, hand)));
+        let air = Arc::new(Mutex::new(Air::new(forced)));
         let inbox = Arc::new(Inbox::default());
         let tally = Arc::new(Mutex::new(Tally::default()));
         let watch = Arc::new(Mutex::new(Watch {
@@ -296,7 +294,7 @@ impl Stage {
             Ok(pump) => pump,
             Err(error) => {
                 inbox.close();
-                if hand {
+                if forced {
                     self.close(core, &venue);
                 }
                 return Err(OnError::Connect(error.to_string()));

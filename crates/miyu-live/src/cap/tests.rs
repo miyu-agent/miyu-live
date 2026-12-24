@@ -1,12 +1,12 @@
-//! 直播会话的上下文上限（施工 LV-74），对着一个会压缩的假核心、手拨的钟：什么时候设、设几次，什么时候先压、怎么探压完了，
-//! 出错、超时怎么办。开直播那一层（压完才交场景、来的行留着）在 `stage/tests/cap.rs`。
+//! 直播会话的上下文上限（施工 LV-74），对着一个会压缩的假核心、手拨的钟：什么时候设、设几次，怎么压、怎么探压完了，要交场景
+//! 时怎么叫停，出错怎么办。开直播那一层（在播的时候不压、先叫停再交）在 `stage/tests/cap.rs`。
 
 use std::sync::{Arc, Mutex};
 
 use miyu_ext::{Core, FakeCore};
 use serde_json::{Value, json};
 
-use super::{CONTEXT, Cap, FILE, PROBE_MS, WAIT_MS};
+use super::{CONTEXT, Cap, FILE, PROBE_MS};
 use crate::clock::ManualClock;
 use crate::eventlog::EventLog;
 use crate::testdir::TempDir;
@@ -43,6 +43,16 @@ pub fn compact(now: &Mutex<Now>) -> Result<Value, Value> {
     }
 }
 
+/// 照 `now` 答一次 `session.interrupt`：在跑的停下，能压的还在。
+pub fn interrupt(now: &Mutex<Now>) -> Result<Value, Value> {
+    let mut now = now.lock().unwrap();
+    if *now != Now::Busy {
+        return Err(refusal("not_running"));
+    }
+    *now = Now::Full;
+    Ok(json!({"events": [8]}))
+}
+
 struct Rig {
     core: FakeCore,
     client: Core,
@@ -57,6 +67,8 @@ impl Rig {
         let now = Arc::new(Mutex::new(now));
         let answering = Arc::clone(&now);
         core.answer("session.compact", move |_| compact(&answering));
+        let answering = Arc::clone(&now);
+        core.answer("session.interrupt", move |_| interrupt(&answering));
         Rig {
             core,
             client,
@@ -87,6 +99,18 @@ impl Rig {
 
     fn compacts(&self) -> usize {
         self.sent("session.compact").len()
+    }
+
+    /// 设过上限几次、记了什么。
+    fn capped(&self) -> (usize, Value) {
+        (self.sent("session.configure").len(), self.recorded())
+    }
+
+    /// 过一秒，照没在播的时候叫一次。
+    fn press(&self, cap: &Cap) {
+        self.clock.advance(PROBE_MS);
+        assert!(cap.due("s1"));
+        cap.press(&self.client, "s1");
     }
 
     /// 状态目录里的记录。
@@ -135,122 +159,168 @@ fn a_new_session_is_set_once_and_not_compacted() {
         [json!({"session": "s1", "context": 105_000})]
     );
     assert_eq!(rig.recorded(), json!({"s1": 105_000}));
-    assert!(!cap.pressing("s1"));
-    assert!(cap.ready(&rig.client, "s1", true));
     cap.opened(&rig.client, "s1", false);
-    rig.cap().opened(&rig.client, "s1", false);
+    assert!(!cap.due("s1"));
+    let again = rig.cap();
+    again.opened(&rig.client, "s1", false);
+    assert!(!again.due("s1"));
     assert_eq!(rig.sent("session.configure").len(), 1);
     assert_eq!(rig.compacts(), 0);
 }
 
-/// 找回来的、没记过的：设一次，马上开始压；一秒探一次，还在压的接着等，压完了探一次就停，不会又开始压。
+/// 找回来的、没记过的：开的时候不调核心；叫了才开始压，一秒探一次，压完了才设上限、记下；以后不再压、不再设。
 #[test]
-fn a_found_session_is_set_once_and_compacted_first() {
+fn a_found_session_is_compacted_first_and_then_set() {
     let rig = Rig::new("cap-found", Now::Full);
     let cap = rig.cap();
     cap.opened(&rig.client, "s1", false);
-    assert_eq!(rig.sent("session.configure").len(), 1);
-    assert_eq!(
-        rig.sent("session.compact"),
-        [json!({"session": "s1"})],
-        "it starts at once"
-    );
-    assert!(cap.pressing("s1") && !cap.pressing("s2"));
-    assert!(cap.ready(&rig.client, "s2", true), "another session");
+    assert!(rig.said().is_empty() && rig.compacts() == 0);
+    assert!(cap.due("s1") && !cap.due("s2"));
+    cap.press(&rig.client, "s1");
+    assert_eq!(rig.sent("session.compact"), [json!({"session": "s1"})]);
     rig.clock.advance(PROBE_MS - 1);
-    assert!(!cap.ready(&rig.client, "s1", true));
-    assert_eq!(rig.compacts(), 1, "not before a second");
+    assert!(!cap.due("s1"), "not before a second");
     rig.clock.advance(1);
-    assert!(!cap.ready(&rig.client, "s1", true));
-    assert!(!cap.ready(&rig.client, "s1", true));
-    assert_eq!(rig.compacts(), 2, "once a second");
-    rig.set_now(Now::Empty);
-    rig.clock.advance(PROBE_MS);
-    assert!(cap.ready(&rig.client, "s1", true));
-    rig.clock.advance(PROBE_MS);
-    assert!(cap.ready(&rig.client, "s1", true));
-    assert_eq!(rig.compacts(), 3, "done is done");
-    assert_eq!(rig.said(), ["started", "done"]);
-    cap.opened(&rig.client, "s1", false);
-    rig.cap().opened(&rig.client, "s1", false);
-    assert_eq!(rig.sent("session.configure").len(), 1);
-    assert_eq!(rig.compacts(), 3);
-}
-
-/// 没人等的时候一直探到压完，不算时间；要交场景了才从那时起算，满 60 秒照常交，记一条。
-#[test]
-fn the_wait_counts_from_when_the_scene_is_wanted() {
-    let rig = Rig::new("cap-timeout", Now::Full);
-    let cap = rig.cap();
-    cap.opened(&rig.client, "s1", false);
-    rig.clock.advance(WAIT_MS * 2);
-    assert!(!cap.ready(&rig.client, "s1", false));
-    assert!(!cap.ready(&rig.client, "s1", true));
-    rig.clock.advance(WAIT_MS - 1);
-    assert!(!cap.ready(&rig.client, "s1", true));
-    rig.clock.advance(1);
-    assert!(cap.ready(&rig.client, "s1", true));
-    assert!(!cap.pressing("s1"));
-    assert_eq!(rig.said(), ["started", "timeout"]);
-}
-
-/// 上一次没压成（或者又有了够压的）：探的那一次被收下、重新开始压，探到这里就停，不会一遍一遍地压。
-#[test]
-fn a_probe_that_starts_it_again_is_the_last_one() {
-    let rig = Rig::new("cap-again", Now::Full);
-    let cap = rig.cap();
-    cap.opened(&rig.client, "s1", false);
-    rig.set_now(Now::Full);
-    rig.clock.advance(PROBE_MS);
-    assert!(cap.ready(&rig.client, "s1", true));
-    rig.clock.advance(PROBE_MS);
-    assert!(cap.ready(&rig.client, "s1", true));
+    cap.press(&rig.client, "s1");
     assert_eq!(rig.compacts(), 2);
-    assert_eq!(rig.said(), ["started", "started_again"]);
+    assert_eq!(rig.capped(), (0, Value::Null), "still compacting");
+    rig.set_now(Now::Empty);
+    rig.press(&cap);
+    assert_eq!(rig.capped(), (1, json!({"s1": 105_000})));
+    assert_eq!(rig.said(), ["started", "done"]);
+    rig.clock.advance(PROBE_MS);
+    assert!(!cap.due("s1"), "done is done");
+    cap.press(&rig.client, "s1");
+    cap.opened(&rig.client, "s1", false);
+    assert!(!cap.due("s1"));
+    assert_eq!((rig.compacts(), rig.capped().0), (3, 1));
 }
 
-/// 会话里正有一轮在跑：等它完了再压，压完才算。没有能压的、别的错都不等。
+/// 头一次就没有能压的：马上设上限、记下。
 #[test]
-fn a_running_turn_is_waited_for_and_errors_are_not() {
-    let rig = Rig::new("cap-busy", Now::Busy);
+fn with_nothing_to_compact_it_is_set_at_once() {
+    let rig = Rig::new("cap-nothing", Now::Empty);
     let cap = rig.cap();
     cap.opened(&rig.client, "s1", false);
-    assert!(rig.said().is_empty());
-    rig.set_now(Now::Full);
-    rig.clock.advance(PROBE_MS);
-    assert!(!cap.ready(&rig.client, "s1", true), "it starts now");
-    rig.set_now(Now::Empty);
-    rig.clock.advance(PROBE_MS);
-    assert!(cap.ready(&rig.client, "s1", true));
-    assert_eq!(rig.said(), ["started", "done"]);
-    for (now, said) in [
-        (Now::Empty, "nothing_to_compact"),
-        (Now::Broken, "needs_approval"),
-    ] {
-        let rig = Rig::new(&format!("cap-{said}"), now);
+    cap.press(&rig.client, "s1");
+    assert_eq!(rig.capped(), (1, json!({"s1": 105_000})));
+    assert_eq!(rig.said(), ["nothing_to_compact"]);
+    assert!(!cap.due("s1"));
+}
+
+/// 压到一半要交场景：叫停一次，不设上限；之后再叫，从头压，压完才设。关了再开、中间开过别的会话，也认得是这里开始的。
+#[test]
+fn a_compaction_gives_way_and_starts_over() {
+    for reopened in [false, true] {
+        let rig = Rig::new(&format!("cap-give-way-{reopened}"), Now::Full);
         let cap = rig.cap();
         cap.opened(&rig.client, "s1", false);
-        assert!(!cap.pressing("s1"));
-        assert_eq!((rig.compacts(), rig.said()), (1, vec![said.to_string()]));
-        assert_eq!(rig.recorded(), json!({"s1": 105_000}));
+        cap.press(&rig.client, "s1");
+        if reopened {
+            cap.opened(&rig.client, "s2", false);
+            cap.opened(&rig.client, "s1", false);
+        }
+        cap.give_way(&rig.client, "s1");
+        cap.give_way(&rig.client, "s1");
+        assert_eq!(
+            rig.sent("session.interrupt"),
+            [json!({"session": "s1", "queued": "send"})]
+        );
+        assert_eq!(rig.capped(), (0, Value::Null));
+        rig.press(&cap);
+        rig.set_now(Now::Empty);
+        rig.press(&cap);
+        assert_eq!(rig.capped(), (1, json!({"s1": 105_000})));
+        assert_eq!(rig.said(), ["started", "interrupted", "started", "done"]);
     }
 }
 
-/// 上限太小（`bad_params`，`data.min`）：照它再设一次、记下它。再被拒的、别的错：不记、不压，下一次开的时候再设。
+/// 没开始过的不叫停：还没叫过的，会话里正有别人的一轮在跑的（等它完了再压）。
+#[test]
+fn somebody_elses_turn_is_never_interrupted() {
+    let rig = Rig::new("cap-busy", Now::Busy);
+    let cap = rig.cap();
+    cap.opened(&rig.client, "s1", false);
+    cap.give_way(&rig.client, "s1");
+    cap.press(&rig.client, "s1");
+    cap.give_way(&rig.client, "s1");
+    assert!(rig.sent("session.interrupt").is_empty() && rig.said().is_empty());
+    rig.set_now(Now::Full);
+    rig.press(&cap);
+    assert_eq!(rig.said(), ["started"]);
+}
+
+/// 压完了、还没探到就要交：叫停回 `not_running`，不要紧；之后再叫，补上上限。这当中直播过、又有了新内容的先压再设。
+#[test]
+fn a_compaction_that_just_finished_is_set_later() {
+    for more in [false, true] {
+        let rig = Rig::new(&format!("cap-just-done-{more}"), Now::Full);
+        let cap = rig.cap();
+        cap.opened(&rig.client, "s1", false);
+        cap.press(&rig.client, "s1");
+        rig.set_now(Now::Empty);
+        cap.give_way(&rig.client, "s1");
+        assert_eq!(rig.said(), ["started", "not_running"]);
+        assert_eq!(rig.capped(), (0, Value::Null));
+        if more {
+            rig.set_now(Now::Full);
+            rig.press(&cap);
+            assert_eq!(rig.capped(), (0, Value::Null));
+            rig.set_now(Now::Empty);
+        }
+        rig.press(&cap);
+        assert_eq!(rig.capped(), (1, json!({"s1": 105_000})));
+    }
+}
+
+/// 探的那一次又被收下（上一次没压成，或者又有了够压的）、别的错：不设、不记，不再试；又开始了的那一次叫停，不留到开播以后。
+/// 下次连上再来。
+#[test]
+fn a_failed_compaction_is_left_until_the_next_connection() {
+    for again in [true, false] {
+        let rig = Rig::new(&format!("cap-failed-{again}"), Now::Full);
+        let cap = rig.cap();
+        cap.opened(&rig.client, "s1", false);
+        cap.press(&rig.client, "s1");
+        rig.set_now(if again { Now::Full } else { Now::Broken });
+        rig.press(&cap);
+        let said: &[&str] = if again {
+            &["started", "started_again", "interrupted"]
+        } else {
+            &["started", "needs_approval"]
+        };
+        assert_eq!(rig.said(), said);
+        rig.clock.advance(100 * PROBE_MS);
+        assert!(!cap.due("s1"));
+        cap.press(&rig.client, "s1");
+        cap.give_way(&rig.client, "s1");
+        assert_eq!(rig.compacts(), 2);
+        assert_eq!(rig.sent("session.interrupt").len(), usize::from(again));
+        assert_eq!(rig.capped(), (0, Value::Null));
+        cap.opened(&rig.client, "s1", false);
+        rig.set_now(Now::Empty);
+        rig.press(&cap);
+        assert_eq!(rig.capped(), (1, json!({"s1": 105_000})));
+    }
+}
+
+/// 上限太小（`bad_params`，`data.min`）：照它再设一次、记下它。再被拒的、别的错：不记，下次连上再设。
 #[test]
 fn too_small_a_limit_is_set_again_at_the_least() {
     let small = |least: u64| {
         json!({"code": -32602, "message": "no",
                "data": {"reason": "bad_params", "field": "context", "min": least}})
     };
-    let rig = Rig::new("cap-min", Now::Full);
+    let rig = Rig::new("cap-min", Now::Empty);
     rig.core.answer("session.configure", move |params| {
         if params["context"].as_u64() < Some(120_000) {
             return Err(small(120_000));
         }
         Ok(json!({}))
     });
-    rig.cap().opened(&rig.client, "s1", false);
+    let cap = rig.cap();
+    cap.opened(&rig.client, "s1", false);
+    cap.press(&rig.client, "s1");
     let asked: Vec<Value> = rig
         .sent("session.configure")
         .iter()
@@ -258,22 +328,22 @@ fn too_small_a_limit_is_set_again_at_the_least() {
         .collect();
     assert_eq!(asked, [json!(105_000), json!(120_000)]);
     assert_eq!(rig.recorded(), json!({"s1": 120_000}));
-    assert_eq!(rig.compacts(), 1);
 
     for (name, error, tries) in [
         ("cap-min-again", small(130_000), 2),
         ("cap-refused", refusal("needs_approval"), 1),
     ] {
-        let rig = Rig::new(name, Now::Full);
+        let rig = Rig::new(name, Now::Empty);
         rig.core
             .answer("session.configure", move |_| Err(error.clone()));
         let cap = rig.cap();
-        cap.opened(&rig.client, "s1", false);
-        assert_eq!(rig.sent("session.configure").len(), tries, "{name}");
-        assert_eq!((rig.recorded(), rig.compacts()), (Value::Null, 0));
-        assert!(!cap.pressing("s1"));
-        cap.opened(&rig.client, "s1", false);
-        assert_eq!(rig.sent("session.configure").len(), 2 * tries, "{name}");
+        for connection in 1..=2 {
+            cap.opened(&rig.client, "s1", false);
+            rig.press(&cap);
+            assert_eq!(rig.capped(), (connection * tries, Value::Null), "{name}");
+            rig.clock.advance(PROBE_MS);
+            assert!(!cap.due("s1"));
+        }
     }
 }
 
@@ -283,7 +353,7 @@ fn without_a_state_directory_only_new_sessions_are_set() {
     let rig = Rig::new("cap-no-dir", Now::Full);
     let cap = Cap::new(Arc::new(EventLog::new(None)), Arc::new(rig.clock.clone()));
     cap.opened(&rig.client, "s1", false);
-    assert!(rig.sent("session.configure").is_empty());
+    assert!(!cap.due("s1"));
     cap.opened(&rig.client, "s2", true);
     assert_eq!(rig.sent("session.configure").len(), 1);
     assert_eq!(rig.compacts(), 0);

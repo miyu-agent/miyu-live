@@ -190,7 +190,7 @@ The `Characters per subtitle line` setting decides how the two text files wrap; 
 - It builds on Linux, macOS and Windows, but it has only been used for real streams on Linux.
 - Co-streaming is not supported.
 - The AI can only see the stream through OBS, and OBS has to run on the same computer as the live package.
-- The live session's context has a limit (105,000 tokens), so that the AI starts speaking sooner; in a long stream, earlier content is compacted into a summary. The limit is set the first time the live package connects; after that you can change it in the session with `/context`, and your change is not set back.
+- The live session's context has a limit (105,000 tokens), so that the AI starts speaking sooner; in a long stream, earlier content is compacted into a summary. A new session gets the limit when it is created. A long existing session is compacted once while you are not streaming, and its limit takes effect only after that compaction succeeds. The limit is set only once; after that you can change it in the session with `/context`, and your change is not set back.
 
 ## Third-party components
 
