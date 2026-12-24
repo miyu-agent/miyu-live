@@ -348,7 +348,11 @@ fn a_late_picture_does_not_count() {
         .with(|state| state.slow = Duration::from_millis(850));
     rig.look();
     rig.round();
+    // 第二次哪一步都不拖：离上限近的，慢的机器上会自己超时。
     rig.obs.with(|state| state.slow = Duration::ZERO);
+    rig.core.answer("blob.put", |_| {
+        Ok(json!({"blob": "sha256:00", "name": "stream.jpg", "media_type": "image/jpeg"}))
+    });
     rig.core
         .answer("session.send", |_| Ok(json!({"events": [11]})));
     assert_eq!(rig.look(), json!({"seq": 11}));
