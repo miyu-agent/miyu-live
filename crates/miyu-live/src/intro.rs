@@ -18,7 +18,7 @@ pub const FILE: &str = "intro.json";
 /// 跟在指纹后面：是带着 `keep` 记的。
 const KEPT: &str = " keep";
 
-/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（第八版，施工 LV-71），指纹跟着换，记着
+/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（第九版，施工 LV-77），指纹跟着换，记着
 /// 以前哪一版的都补记。
 #[must_use]
 pub fn mark() -> String {
@@ -137,24 +137,23 @@ mod tests {
         assert_eq!(notes(&core), 2);
     }
 
-    /// 会话里记着第七版（施工 LV-61 的原文）的：开的时候补记第八版一次，再开不补；记着第八版的不补（施工 LV-71）。
+    /// 会话里记着第八版（施工 LV-71 的原文，带着 `keep` 记的）的：开的时候补记第九版一次、照样带 `keep`（核心照同一种最近的那一
+    /// 块，常驻的就换成了第九版），再开不补；记着第九版的不补（施工 LV-77）。
     #[test]
-    fn a_session_with_the_seventh_version_gets_the_eighth_once() {
-        let lv61 = include_str!(
-            "../../../docs/construction/LV-61-长的活交给后台的子代理、思考程度并进来.md"
-        );
-        let seventh = lv61
-            .split("\n## 第七版全文\n\n```text\n")
+    fn a_session_with_the_eighth_version_gets_the_ninth_once() {
+        let lv71 = include_str!("../../../docs/construction/LV-71-主播回过的弹幕不用再回.md");
+        let eighth = lv71
+            .split("\n## 第八版全文\n\n```text\n")
             .nth(1)
             .and_then(|rest| rest.split("\n```\n").next())
             .unwrap();
-        assert_ne!(seventh, INTRO);
+        assert_ne!(eighth, INTRO);
         let (core, client) = rig();
         core.answer("venue.session", |_| {
             Ok(json!({"session": "s1", "created": false}))
         });
-        let dir = TempDir::new("intro-seventh");
-        let marks = json!({"s1": fingerprint(seventh), "s2": mark()});
+        let dir = TempDir::new("intro-eighth");
+        let marks = json!({"s1": fingerprint(eighth) + KEPT, "s2": mark()});
         std::fs::write(dir.path().join(FILE), marks.to_string()).unwrap();
         let settings = Settings::default();
         let standing = crate::standing::Standing::default();
@@ -165,14 +164,17 @@ mod tests {
             .collect();
         assert_eq!(noted.len(), 1);
         assert_eq!(noted[0].1["session"], "s1");
-        assert_eq!(noted[0].1["facts"][0]["text"], INTRO);
-        assert!(current(Some(dir.path()), "s1"));
+        assert_eq!(
+            noted[0].1["facts"],
+            json!([{"kind": "live", "text": INTRO, "keep": true}])
+        );
+        assert!(kept(Some(dir.path()), "s1"));
         crate::scene::open(&client, 90001, &settings, Some(dir.path()), &standing).unwrap();
         assert_eq!(notes(&core), 1);
         core.answer("venue.session", |_| {
             Ok(json!({"session": "s2", "created": false}))
         });
         crate::scene::open(&client, 90002, &settings, Some(dir.path()), &standing).unwrap();
-        assert_eq!(notes(&core), 1, "the eighth version is not noted again");
+        assert_eq!(notes(&core), 1, "the ninth version is not noted again");
     }
 }
