@@ -114,14 +114,14 @@ fn line(context: u64, max_output: Option<u64>) -> u64 {
     (context - reserve - margin).min(context * 85 / 100)
 }
 
-/// 上限算出来的压缩线落在 5.5 万到 6 万；模型的最大输出很小的最高到 69700。
+/// 上限算出来的压缩线是 79750；模型的最大输出很小的最高到 89250。
 #[test]
 fn the_limit_puts_the_line_where_it_was_asked() {
-    assert_eq!(CONTEXT, 82_000);
+    assert_eq!(CONTEXT, 105_000);
     for most in [None, Some(20_000), Some(128_000)] {
-        assert_eq!(line(CONTEXT, most), 57_900);
+        assert_eq!(line(CONTEXT, most), 79_750);
     }
-    assert_eq!(line(CONTEXT, Some(4_096)), 69_700);
+    assert_eq!(line(CONTEXT, Some(4_096)), 89_250);
 }
 
 /// 新造的会话：设一次、记下，不压；再开、包重新起来以后再开，都不再碰（人用 `/context` 改了的照人的）。
@@ -132,9 +132,9 @@ fn a_new_session_is_set_once_and_not_compacted() {
     cap.opened(&rig.client, "s1", true);
     assert_eq!(
         rig.sent("session.configure"),
-        [json!({"session": "s1", "context": 82_000})]
+        [json!({"session": "s1", "context": 105_000})]
     );
-    assert_eq!(rig.recorded(), json!({"s1": 82_000}));
+    assert_eq!(rig.recorded(), json!({"s1": 105_000}));
     assert!(!cap.pressing("s1"));
     assert!(cap.ready(&rig.client, "s1", true));
     cap.opened(&rig.client, "s1", false);
@@ -232,7 +232,7 @@ fn a_running_turn_is_waited_for_and_errors_are_not() {
         cap.opened(&rig.client, "s1", false);
         assert!(!cap.pressing("s1"));
         assert_eq!((rig.compacts(), rig.said()), (1, vec![said.to_string()]));
-        assert_eq!(rig.recorded(), json!({"s1": 82_000}));
+        assert_eq!(rig.recorded(), json!({"s1": 105_000}));
     }
 }
 
@@ -245,8 +245,8 @@ fn too_small_a_limit_is_set_again_at_the_least() {
     };
     let rig = Rig::new("cap-min", Now::Full);
     rig.core.answer("session.configure", move |params| {
-        if params["context"].as_u64() < Some(90_000) {
-            return Err(small(90_000));
+        if params["context"].as_u64() < Some(120_000) {
+            return Err(small(120_000));
         }
         Ok(json!({}))
     });
@@ -256,12 +256,12 @@ fn too_small_a_limit_is_set_again_at_the_least() {
         .iter()
         .map(|params| params["context"].clone())
         .collect();
-    assert_eq!(asked, [json!(82_000), json!(90_000)]);
-    assert_eq!(rig.recorded(), json!({"s1": 90_000}));
+    assert_eq!(asked, [json!(105_000), json!(120_000)]);
+    assert_eq!(rig.recorded(), json!({"s1": 120_000}));
     assert_eq!(rig.compacts(), 1);
 
     for (name, error, tries) in [
-        ("cap-min-again", small(95_000), 2),
+        ("cap-min-again", small(130_000), 2),
         ("cap-refused", refusal("needs_approval"), 1),
     ] {
         let rig = Rig::new(name, Now::Full);

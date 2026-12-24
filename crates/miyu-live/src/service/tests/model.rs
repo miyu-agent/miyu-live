@@ -191,7 +191,7 @@ fn a_change_that_finds_the_session_deleted_reopens_it() {
         [
             json!({"session": "s1", "model": "b/large"}),
             json!({"session": "s2", "model": "b/large"}),
-            json!({"session": "s2", "context": 82_000})
+            json!({"session": "s2", "context": 105_000})
         ]
     );
     off(&rig);

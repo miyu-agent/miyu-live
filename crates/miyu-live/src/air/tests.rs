@@ -154,3 +154,24 @@ fn a_lost_scene_stays_away_while_not_live() {
     air.heard(20_000, Heard::Live);
     assert_eq!(air.plan(20_000), Plan::Hand);
 }
+
+/// 下播正好在交场景的那一会儿到（还没记下交了）：交好以后从听到的那一刻起等满才关；这当中又开播的不关。
+#[test]
+fn an_end_heard_while_handing_over_still_waits() {
+    for back in [true, false] {
+        let mut air = Air::waiting();
+        air.heard(0, Heard::Live);
+        assert_eq!(air.plan(0), Plan::Hand);
+        air.heard(100, Heard::Off);
+        assert_eq!(air.plan(101), Plan::Nothing, "not handed over yet");
+        air.set_handed(true);
+        assert_eq!(air.plan(102), Plan::Nothing);
+        assert_eq!(air.plan(99 + SETTLE_MS), Plan::Nothing);
+        if back {
+            air.heard(5_000, Heard::Live);
+            assert_eq!(air.plan(100 + SETTLE_MS), Plan::Nothing);
+        } else {
+            assert_eq!(air.plan(100 + SETTLE_MS), Plan::Close);
+        }
+    }
+}

@@ -2,32 +2,26 @@
 # GetSourceScreenshot。只听本机，不依赖别的库。顺带写一份 OBS 样子的配置文件，直播包从里面读端口和密码（都是假的）。
 #   python3 -I fake_obs.py <端口> <配置目录> <日志>
 # 配置写在 <配置目录>/obs-studio/plugin_config/obs-websocket/config.json：起直播包以前把 XDG_CONFIG_HOME 设成 <配置目录>。
-# 小图（png）每 5 秒换一个灰度，所以隔开的两轮看到的画面不一样；大图（jpg）总是同一张 16×9 的。日志一行一条请求。
-import base64, hashlib, json, os, socketserver, struct, sys, time, zlib
+# 画面每 5 秒换一张（三张 16×9 的灰图轮着来），所以隔开的两轮看到的不一样。日志一行一条请求。
+import base64, hashlib, json, os, socketserver, struct, sys, time
 
 PORT, CONFIG, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 PASSWORD = "FAKE-OBS-PASSWORD"
 SALT, CHALLENGE = "c2FsdA==", "Y2hhbGxlbmdl"
-JPEG = ("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/"
-        "2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAJABADASIAAhEBAxEB"
-        "/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2Jy"
-        "ggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLD"
-        "xMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3"
-        "AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6"
-        "goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCGiiiu"
-        "w5z/2Q==")
+# 三张 16×9 的灰图，深浅不一样。
+JPEGS = [
+    ("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk"
+     "//wAALCAAJABABAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AJUB/9k="),
+    ("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk"
+     "//wAALCAAJABABAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAP/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AJAP/9k="),
+    ("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk"
+     "//wAALCAAJABABAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AKAB/9k="),
+]
 
 
 def proof(password):
     h = lambda text: base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
     return h(h(password + SALT) + CHALLENGE)
-
-
-def png(width, height, gray):
-    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    rows = (b"\0" + bytes([gray]) * width) * height
-    return (b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
-            + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))
 
 
 class Handler(socketserver.StreamRequestHandler):
@@ -81,12 +75,8 @@ class Handler(socketserver.StreamRequestHandler):
                 log.write(json.dumps({"at": time.time(), "type": asked["requestType"], "data": data}, ensure_ascii=False) + "\n")
             if asked["requestType"] == "GetCurrentProgramScene":
                 answer = {"sceneName": "样本场景", "currentProgramSceneName": "样本场景"}
-            elif data.get("imageFormat") == "png":
-                width = data["imageWidth"]
-                image = png(width, width * 9 // 16, 40 + int(time.time() / 5) % 5 * 40)
-                answer = {"imageData": "data:image/png;base64," + base64.b64encode(image).decode()}
             else:
-                answer = {"imageData": "data:image/jpg;base64," + JPEG}
+                answer = {"imageData": "data:image/jpg;base64," + JPEGS[int(time.time() / 5) % len(JPEGS)]}
             self.send({"op": 7, "d": {"requestType": asked["requestType"], "requestId": asked["requestId"],
                                       "requestStatus": {"result": True, "code": 100}, "responseData": answer}})
 

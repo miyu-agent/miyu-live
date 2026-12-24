@@ -31,19 +31,13 @@ fn main() {
     println!("配置：{:?}", obs.found());
     for n in 1..=count {
         let began = Instant::now();
-        let got = obs.view(0, Duration::from_secs(1)).and_then(|mut view| {
-            let small = view.picture(Format::Png, 64)?;
-            let small_ms = began.elapsed().as_millis();
-            Ok((
-                small.len(),
-                small_ms,
-                view.picture(Format::Jpeg(quality), width)?,
-            ))
-        });
+        let got = obs
+            .view(0, Duration::from_secs(1))
+            .and_then(|mut view| view.picture(Format::Jpeg(quality), width));
         match got {
-            Ok((small, small_ms, picture)) => {
+            Ok(picture) => {
                 println!(
-                    "第 {n} 张：小的 {small} 字节（到这里 {small_ms} 毫秒），大的 {} 字节，一共 {} 毫秒",
+                    "第 {n} 张：{} 字节，{} 毫秒",
                     picture.len(),
                     began.elapsed().as_millis()
                 );

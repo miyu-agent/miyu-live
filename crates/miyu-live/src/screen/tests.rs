@@ -23,26 +23,29 @@ pub const PASSWORD: &str = "FAKE-OBS-PASSWORD";
 struct State {
     found: Found,
     up: bool,
-    /// 画面：每一格的灰度。
-    cells: Vec<u8>,
-    /// 要过几张给模型看的（JPEG）。
-    shots: usize,
+    /// 现在的画面。
+    picture: &'static [u8],
     /// 要截图时等这么久才答。
     slow: Duration,
 }
 
-/// 假的 OBS：画面是 64×36 的灰度，要小的给真的 PNG，要大的给一句话当 JPEG。
+/// 编的几张小画面：平常的，改了一个数字的，只挪了鼠标的，很不一样的。
+const BEFORE: &[u8] = include_bytes!("tests/before.jpg");
+const DIGIT: &[u8] = include_bytes!("tests/digit.jpg");
+const POINTER: &[u8] = include_bytes!("tests/pointer.jpg");
+const OTHER: &[u8] = include_bytes!("tests/other.jpg");
+
+/// 假的 OBS：画面是上面几张里的一张，要什么都给它。
 #[derive(Clone)]
 pub struct FakeObs(Arc<Mutex<State>>);
 
 impl FakeObs {
-    /// 开着服务，画面全是灰的。
+    /// 开着服务，画面是平常的那一张。
     pub fn new() -> FakeObs {
         FakeObs(Arc::new(Mutex::new(State {
             found: Found::On(Access::new(4455, Some(PASSWORD))),
             up: true,
-            cells: vec![100; 64 * 36],
-            shots: 0,
+            picture: BEFORE,
             slow: Duration::ZERO,
         })))
     }
@@ -61,36 +64,14 @@ impl FakeObs {
         self.with(|state| state.up = up);
     }
 
-    /// 头 `count` 格换一个灰度。
-    fn change(&self, count: usize) {
-        self.with(|state| {
-            for cell in &mut state.cells[..count] {
-                *cell = cell.wrapping_add(60);
-            }
-        });
-    }
-
-    fn shots(&self) -> usize {
-        self.with(|state| state.shots)
+    fn set_picture(&self, picture: &'static [u8]) {
+        self.with(|state| state.picture = picture);
     }
 
     /// 让 `screen` 对着它。
     pub fn show(&self, screen: &Screen) {
         screen.watch(Arc::new(self.clone()), Box::new(self.clone()));
     }
-}
-
-/// 灰度的 PNG。
-fn png(width: u32, cells: &[u8]) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    let height = u32::try_from(cells.len()).unwrap() / width;
-    let mut encoder = png::Encoder::new(&mut bytes, width, height);
-    encoder.set_color(png::ColorType::Grayscale);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().unwrap();
-    writer.write_image_data(cells).unwrap();
-    writer.finish().unwrap();
-    bytes
 }
 
 impl Finder for FakeObs {
@@ -123,13 +104,9 @@ impl Wire for Line {
                 json!({"sceneName": "样本场景"})
             } else {
                 std::thread::sleep(self.0.with(|state| state.slow));
-                let image = self.0.with(|state| {
-                    if data["requestData"]["imageFormat"] == "png" {
-                        return png(64, &state.cells);
-                    }
-                    state.shots += 1;
-                    format!("jpeg {}", state.shots).into_bytes()
-                });
+                assert_eq!(data["requestData"]["imageFormat"], "jpg");
+                assert_eq!(data["requestData"]["imageWidth"], 1280);
+                let image = self.0.with(|state| state.picture);
                 json!({"imageData": format!("data:image/x;base64,{}", BASE64.encode(image))})
             };
             json!({"op": 7, "d": {"requestId": data["requestId"],
@@ -217,7 +194,7 @@ fn a_picture_becomes_one_line_with_the_image() {
     assert_eq!(rig.look(), json!({"seq": 10}));
     assert_eq!(
         rig.sent("blob.put"),
-        [json!({"data": BASE64.encode("jpeg 1"), "name": "stream.jpg"})]
+        [json!({"data": BASE64.encode(BEFORE), "name": "stream.jpg"})]
     );
     let lines = rig.sent("session.send");
     assert_eq!(lines.len(), 1);
@@ -244,7 +221,7 @@ fn a_picture_becomes_one_line_with_the_image() {
         "{said}"
     );
     // 每一张的消息编号都不一样，核心不会当成重发的。
-    rig.obs.change(2_000);
+    rig.obs.set_picture(OTHER);
     rig.look();
     let lines = rig.sent("session.send");
     assert_ne!(lines[0]["venue"]["msg"], lines[1]["venue"]["msg"]);
@@ -255,7 +232,7 @@ fn a_picture_becomes_one_line_with_the_image() {
 fn only_the_engines_word_makes_it_the_owners_line() {
     let rig = Rig::new("screen-owner");
     rig.screen.look(&rig.client, "s1", false);
-    rig.obs.change(2_000);
+    rig.obs.set_picture(OTHER);
     rig.screen.look(&rig.client, "s1", true);
     let speakers: Vec<Value> = rig
         .sent("session.send")
@@ -272,22 +249,27 @@ fn only_the_engines_word_makes_it_the_owners_line() {
     );
 }
 
-/// 几乎没变的回「没变」，不再放、不再要大的那一张；变得多了的再放；一点点变化（鼠标、时钟）不算。
+/// 没变的、只挪了鼠标的回「没变」，不再放；改了一个数字就再放。
 #[test]
 fn an_unchanged_picture_is_not_put_again() {
     let rig = Rig::new("screen-same");
     rig.shown();
     assert_eq!(rig.look(), json!({"same": true}));
-    rig.obs.change(10);
+    rig.obs.set_picture(POINTER);
     assert_eq!(rig.look(), json!({"same": true}));
-    assert_eq!((rig.obs.shots(), rig.sent("session.send").len()), (1, 1));
-    rig.obs.change(60);
+    assert_eq!(rig.sent("session.send").len(), 1);
+    rig.obs.set_picture(DIGIT);
     assert_eq!(rig.look(), json!({"seq": 11}));
     rig.round();
     assert_eq!(rig.look(), json!({"same": true}));
+    // 读不懂的图比不了，照放。
+    rig.obs.set_picture(b"not a jpeg");
+    assert_eq!(rig.look(), json!({"seq": 12}));
+    rig.round();
+    assert_eq!(rig.look(), json!({"seq": 13}));
 }
 
-/// 没变也一定重新放的：满 60 秒；会话被压缩、清空了；换了会话；上一张放了以后那一轮没开成。
+/// 没变也一定重新放的：满五分钟；会话被压缩、清空了；换了会话；上一张放了以后那一轮没开成。
 #[test]
 fn the_same_picture_is_put_again_when_the_model_no_longer_has_it() {
     let rig = Rig::new("screen-again");
@@ -363,7 +345,7 @@ fn a_late_picture_does_not_count() {
         Ok(json!({"events": [10]}))
     });
     rig.obs
-        .with(|state| state.slow = Duration::from_millis(420));
+        .with(|state| state.slow = Duration::from_millis(850));
     rig.look();
     rig.round();
     rig.obs.with(|state| state.slow = Duration::ZERO);
@@ -377,24 +359,4 @@ fn a_late_picture_does_not_count() {
 fn the_text_never_fails() {
     assert!(text(1_700_000_000_000).ends_with(')'));
     assert_eq!(text(u64::MAX), "(picture of the stream at )");
-}
-
-/// 小图：彩色的换成灰度；大小不一样、读不懂的不算一样。
-#[test]
-fn thumbs_compare_gray_cells() {
-    use super::Thumb;
-    let gray = Thumb::from_png(&png(4, &[10, 20, 30, 40])).unwrap();
-    assert!(gray.near(&gray));
-    assert!(!gray.near(&Thumb::from_png(&png(2, &[10, 20, 30, 40])).unwrap()));
-    assert!(!gray.near(&Thumb::from_png(&png(4, &[10, 20, 30, 40, 1, 2, 3, 4])).unwrap()));
-    assert!(gray.near(&Thumb::from_png(&png(4, &[15, 25, 35, 45])).unwrap()));
-    assert!(Thumb::from_png(b"not a png").is_none());
-    let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
-    encoder.set_color(png::ColorType::Rgba);
-    let mut writer = encoder.write_header().unwrap();
-    writer.write_image_data(&[200, 200, 200, 255]).unwrap();
-    writer.finish().unwrap();
-    let color = Thumb::from_png(&bytes).unwrap();
-    assert_eq!(color, Thumb::from_png(&png(1, &[200])).unwrap());
 }

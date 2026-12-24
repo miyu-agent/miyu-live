@@ -17,10 +17,10 @@ serde_json.workspace = true
 live-event.workspace = true
 live-bili.workspace = true
 live-sieve.workspace = true
-# 直播画面（施工 LV-80）：向 OBS 要一张；存图要 base64，比有没有变要读一张很小的 PNG，都是依赖树里本来就有的。
+# 直播画面（施工 LV-80）：向 OBS 要一张；存图要 base64；比有没有变要读 JPEG（纯 Rust 的解码器，只解本机 OBS 给的那一张）。
 live-obs.workspace = true
 base64 = "0.23"
-png = "0.18"
+zune-jpeg = "0.5"
 # 给模型看的那一句里的时间照本机的时区写，和核心用的是同一个库。
 jiff = "0.2"
 # 群聊内核（施工 LV-31，AGENTS.md 第 1 条的例外）：回复判断的条件、判官的请求和回答、算分和 im 用同一个库。git 依赖，钉

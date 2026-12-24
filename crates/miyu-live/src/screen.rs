@@ -5,8 +5,8 @@
 //!   关进沙盒；和观众的弹幕合在一起，那一轮照旧不可信。引擎说这一轮全是主人说的（`owner` 是真），才记成主人：画面的序号
 //!   最大，核心拿它当触发的那一条，不记成主人的话工具会以为开口的是外人。**没说的绝不能记成主人**，那样观众的弹幕开的轮
 //!   就成了主人开的。
-//! - **没变的不再放**：另要一张很小的，和上一张放进去的一格一格比（[`Thumb`]）；几乎没变、那一张用上了、放进去还不到
-//!   [`AGAIN_MS`] 的，回 `{"same": true}`。会话被压缩、清空了（引擎推来 `cleared`）、换了会话的一定重新放。
+//! - **没变的不再放**：和上一张放进去的一格一格比（[`Thumb`]），改一个字都算变了，只是鼠标挪了地方的不算；
+//!   没变、那一张用上了、放进去还不到 [`AGAIN_MS`] 的，回 `{"same": true}`。会话被压缩、清空了（引擎推来 `cleared`）、换了会话的一定重新放。
 //! - **用上了**：放进去以后引擎真的开了一轮（推来 `round` 的 `started`）才算。没开成的（那一轮被收回了），那一行在会话里只
 //!   剩一句字，模型没看到过图，下一次要重新放。
 //! - **不拖**：向 OBS 要最多 [`OBS_WAIT`]；引擎最多等 [`PATIENCE`]，超过了它就不要了，这一张当没有放过。
@@ -40,10 +40,8 @@ const NAME: &str = "screen";
 const WIDTH: u32 = 1280;
 /// JPEG 的质量。
 const QUALITY: u8 = 80;
-/// 比有没有变的那一张多宽。
-const THUMB_WIDTH: u32 = 64;
-/// 几乎没变的，过了这么久也重新放一张。
-pub const AGAIN_MS: u64 = 60_000;
+/// 没变的，过了这么久也重新放一张。
+pub const AGAIN_MS: u64 = 300_000;
 /// 向 OBS 要，从头到尾最多多久。
 const OBS_WAIT: Duration = Duration::from_secs(1);
 /// 存图、记进会话各最多等核心多久。
@@ -88,9 +86,9 @@ fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// 拿到了什么。
 enum Taken {
-    /// 和上一张放进会话的几乎一样。
+    /// 和上一张放进会话的一样。
     Same,
-    /// 要放的一张：JPEG，和比有没有变用的那一张。
+    /// 要放的一张：JPEG，和缩小了、比有没有变用的。
     New(Vec<u8>, Option<Thumb>),
 }
 
@@ -151,10 +149,11 @@ impl Screen {
         json!({"seq": seq})
     }
 
-    /// 向 OBS 要：先要小的比，变了的再要给模型看的那一张。
+    /// 向 OBS 要一张，和上一张放进会话的比。
     fn take(&self, obs: &mut Obs, session: &str, now: u64) -> Result<Taken, Trouble> {
         let mut view = obs.view(now, OBS_WAIT)?;
-        let thumb = Thumb::from_png(&view.picture(Format::Png, THUMB_WIDTH)?);
+        let picture = view.picture(Format::Jpeg(QUALITY), WIDTH)?;
+        let thumb = Thumb::from_jpeg(&picture);
         let same = lock(&self.memory).last.as_ref().is_some_and(|last| {
             last.used
                 && last.session == session
@@ -163,15 +162,13 @@ impl Screen {
                     .thumb
                     .as_ref()
                     .zip(thumb.as_ref())
-                    .is_some_and(|(before, now)| before.near(now))
+                    .is_some_and(|(before, now)| before.still(now))
         });
-        if same {
-            return Ok(Taken::Same);
-        }
-        Ok(Taken::New(
-            view.picture(Format::Jpeg(QUALITY), WIDTH)?,
-            thumb,
-        ))
+        Ok(if same {
+            Taken::Same
+        } else {
+            Taken::New(picture, thumb)
+        })
     }
 
     /// 记下这一次拿没拿到；没拿到的原因和上一次不一样才写后台日志。

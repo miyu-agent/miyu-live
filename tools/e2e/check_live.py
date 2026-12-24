@@ -171,8 +171,8 @@ on_status = open(d + "/status-on.txt", encoding="utf-8").read()
 reply_line = [l for l in on_status.splitlines() if l.startswith("接弹幕：")]
 expect("开播以后 status 里接弹幕是由模型判断", reply_line == ["接弹幕：由模型判断"], str(reply_line))
 
-# 施工 LV-80：每一轮开始以前会话里有一张画面（记成旁听、带图，在这一轮的 triggers 里）；画面没变的那一轮不另放，60 秒以内有上一张
-# 就行。观众的弹幕开的轮，画面一定不能记成主人；主播自己开口的那一轮记成主人。假的 OBS 收到了要小图、要大图的请求，它的密码不在
+# 施工 LV-80：每一轮开始以前会话里有一张画面（记成旁听、带图，在这一轮的 triggers 里）；画面没变的那一轮不另放，5 分钟以内有上一张
+# 就行。观众的弹幕开的轮，画面一定不能记成主人；主播自己开口的那一轮记成主人。假的 OBS 收到了要图的请求，它的密码不在
 # 直播包的日志、状态里。
 pictures = {}
 for e in events:
@@ -183,7 +183,7 @@ print("画面：", {seq: (round(t - on, 1), who, image) for seq, (t, who, image)
 expect("画面都带着图", bool(pictures) and all(image for _, _, image in pictures.values()), f"{len(pictures)} 张")
 live_turns = [t for t in turns if t[1]]
 blind = [t[0] for t in live_turns
-         if not set(t[1]) & set(pictures) and not any(0 <= t[4] - seen <= 60 for seen, _, _ in pictures.values())]
+         if not set(t[1]) & set(pictures) and not any(0 <= t[4] - seen <= 300 for seen, _, _ in pictures.values())]
 expect("每一轮开始以前会话里有画面", bool(live_turns) and not blind, f"{len(live_turns)} 轮，没有画面的 {blind}")
 viewers = {u[0] for u in users if u[2] and u[2].startswith("live:u")}
 wrong = [t[0] for t in live_turns if set(t[1]) & viewers
@@ -191,7 +191,7 @@ wrong = [t[0] for t in live_turns if set(t[1]) & viewers
 expect("观众的弹幕开的轮，画面没有记成主人", not wrong, str(wrong))
 asked = [json.loads(l) for l in open(d + "/obs.log", encoding="utf-8")]
 kinds = {(a["type"], a["data"].get("imageFormat"), a["data"].get("imageWidth")) for a in asked}
-expect("向假的 OBS 要过小图和 1280 宽的大图", {("GetSourceScreenshot", "png", 64), ("GetSourceScreenshot", "jpg", 1280)} <= kinds, str(sorted(map(str, kinds))))
+expect("向假的 OBS 要过 1280 宽的图", ("GetSourceScreenshot", "jpg", 1280) in kinds, str(sorted(map(str, kinds))))
 leaked = [n for n, path in (("events.jsonl", log_path), ("status", d + "/status-before-off.txt")) if "FAKE-OBS-PASSWORD" in open(path, encoding="utf-8").read()]
 expect("OBS 的密码不在日志、状态里", not leaked, str(leaked))
 expect("off 以前的 status 说 AI 看得到画面", "直播画面：AI 看得到" in status, "")

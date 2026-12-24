@@ -141,7 +141,7 @@ For the AI to see the picture, turn on OBS's built-in WebSocket server:
 The live package reads the address and the password from OBS's configuration, so there is nothing to fill in.
 
 - When there is no picture, the AI answers as usual.
-- A picture that has hardly changed is not sent again until 60 seconds have passed since the last one.
+- A picture that has not changed is not sent again until 5 minutes have passed since the last one.
 - Pictures are sent to the chat model of the live session. If that model cannot see images, Miyu uses the multimodal model you set to turn the picture into text.
 
 If you don't want the AI to see the picture, turn off `Let the AI see the stream` under `Live session` in the settings.
@@ -190,7 +190,7 @@ The `Characters per subtitle line` setting decides how the two text files wrap; 
 - It builds on Linux, macOS and Windows, but it has only been used for real streams on Linux.
 - Co-streaming is not supported.
 - The AI can only see the stream through OBS, and OBS has to run on the same computer as the live package.
-- The live session's context has a limit (82,000 tokens), so that the AI starts speaking sooner; in a long stream, earlier content is compacted into a summary. The limit is set the first time the live package connects; after that you can change it in the session with `/context`, and your change is not set back.
+- The live session's context has a limit (105,000 tokens), so that the AI starts speaking sooner; in a long stream, earlier content is compacted into a summary. The limit is set the first time the live package connects; after that you can change it in the session with `/context`, and your change is not set back.
 
 ## Third-party components
 

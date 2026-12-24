@@ -284,6 +284,42 @@ fn a_live_start_within_ten_seconds_keeps_the_scene() {
     assert_eq!(rig.air(), View::Live);
 }
 
+/// 下播正好在交场景的那一瞬间到（报插件的那一步还没回来，施工 LV-80 补）：照样等 10 秒，没有当场关；10 秒里又开播的场景没有
+/// 关过，没再开播的到点才关。
+#[test]
+fn a_live_end_during_the_hand_over_still_waits_ten_seconds() {
+    for back in [true, false] {
+        let rig = rig(&format!("air-end-while-handing-{back}"), Says::Live);
+        let plugins = Arc::new(Hold::default());
+        let gate = Arc::clone(&plugins);
+        rig.core.answer("venue.plugins", move |_| {
+            gate.wait("plugins", Duration::from_secs(8));
+            Ok(json!({}))
+        });
+        rig.connect(&all());
+        plugins.wait_inside(1, Duration::from_secs(5));
+        rig.room.send(Event::LiveEnd);
+        wait_for("heard", || rig.logged("live").len() == 1);
+        plugins.release_all();
+        settle();
+        assert_eq!(rig.count("scene:false"), 0, "closed at once");
+        rig.clock.advance(SETTLE_MS - 1);
+        settle();
+        assert_eq!(rig.count("scene:false"), 0, "not before ten seconds");
+        if back {
+            rig.room.send(Event::LiveStart);
+            wait_for("heard again", || rig.logged("live").len() == 2);
+            rig.clock.advance(100 * SETTLE_MS);
+            settle();
+            assert_eq!(rig.count("scene:false"), 0);
+        } else {
+            rig.clock.advance(1);
+            wait_for("closed", || rig.count("scene:false") == 1);
+        }
+        rig.stage.off(&rig.client);
+    }
+}
+
 /// 验收 4：没在播时 `on`（人手动开）：交了场景，下播也不关；`off` 以后再自己连，照在不在播算（没在播，不交）。
 #[test]
 fn on_by_hand_stays_until_off() {

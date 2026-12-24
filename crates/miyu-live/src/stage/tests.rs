@@ -104,7 +104,7 @@ fn on_hands_over_and_off_stops_the_lines() {
     // 没选对话模型的跟随默认（施工 LV-65）。
     assert_eq!(got[2].1, json!({"session": "s1", "model": null}));
     // 新造的会话设一次上下文上限（施工 LV-74）。
-    assert_eq!(got[3].1, json!({"session": "s1", "context": 82_000}));
+    assert_eq!(got[3].1, json!({"session": "s1", "context": 105_000}));
     assert_eq!(got[4].1["title"], "Live room 90001");
     assert_eq!(
         got[5].1["params"],

@@ -90,7 +90,8 @@ pub struct Air {
     forced: bool,
     /// 平台最近说的；还没连上过是 `None`。
     heard: Option<Heard>,
-    /// 交着的时候平台说没在播的时刻（毫秒，单调的）：过 `settle_ms` 还是没在播才关。
+    /// 平台说没在播的时刻（毫秒，单调的）：交着的过 `settle_ms` 还是没在播才关。没交着的时候也记：可能正在交，交好以后从这一刻
+    /// 算起（施工 LV-80 补）。
     off_since: Option<u64>,
     /// 直播会话现在交给引擎了没有。
     handed: bool,
@@ -148,11 +149,11 @@ impl Air {
         self
     }
 
-    /// 此刻 `now` 平台说了 `heard`。说没在播的，交着、还没在等的从此刻起等 `settle_ms`；说在播、读不到的不等了。
+    /// 此刻 `now` 平台说了 `heard`。说没在播的，还没在等的从此刻起等 `settle_ms`（没交着的只记下）；说在播、读不到的不等了。
     pub fn heard(&mut self, now: u64, heard: Heard) {
         match heard {
             Heard::Off => {
-                if self.handed && self.off_since.is_none() {
+                if self.off_since.is_none() {
                     self.off_since = Some(now);
                 }
             }
