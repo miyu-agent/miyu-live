@@ -18,7 +18,7 @@ pub const FILE: &str = "intro.json";
 /// 跟在指纹后面：是带着 `keep` 记的。
 const KEPT: &str = " keep";
 
-/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（现在是第十二版），指纹跟着换，记着
+/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（现在是第十三版），指纹跟着换，记着
 /// 以前哪一版的都补记。
 #[must_use]
 pub fn mark() -> String {
@@ -137,8 +137,8 @@ mod tests {
         assert_eq!(notes(&core), 2);
     }
 
-    /// 会话里记着第九版（施工 LV-77 的原文，带着 `keep` 记的）的：开的时候补记第十二版一次、照样带 `keep`（核心照同一种最近的那一
-    /// 块，常驻的就换成了第十二版），再开不补；记着第十二版的不补。
+    /// 会话里记着第九版（施工 LV-77 的原文，带着 `keep` 记的）的：开的时候补记第十三版一次、照样带 `keep`（核心照同一种最近的那一
+    /// 块，常驻的就换成了第十三版），再开不补；记着第十三版的不补。
     #[test]
     fn a_session_with_the_ninth_version_gets_the_twelfth_once() {
         let lv77 = include_str!("../../../docs/construction/LV-77-直播的说明第九版.md");

@@ -196,8 +196,28 @@ const TWELFTH: [(&str, &str); 5] = [
     ),
 ];
 
-/// 固定的字和施工单的引文一字不差（施工单和代码同一个提交，改一边这里就红）。直播的说明是第十二版：第十一版只换了 [`TWELFTH`]
-/// 那五处，第十一版是第十版只换了 [`ELEVENTH`] 那两句；第十版是第九版（施工 LV-77）只把 [`ALREADY_ANSWERED`] 换成登记簿里第十版引的那一段。第九版和
+/// 第十三版换掉的四处，和换成的（语音仓库施工 LV-91）：登记簿里第十三版照这个先后各引一遍。
+const THIRTEENTH: [(&str, &str); 4] = [
+    (
+        "A message the streamer has answered out loud is finished:",
+        "A message the streamer has answered out loud, even partly or indirectly, is finished:",
+    ),
+    (
+        "The sender of a gift or paid message is thanked by name, also when the streamer answered it.",
+        "A gift or paid message is thanked by name, with only the thanks if the streamer answered it.",
+    ),
+    (
+        "Talking with chat is the main part of what you do on the stream:",
+        "Talking with chat is the main part of what you do:",
+    ),
+    (
+        "On a stream, work that takes more than a moment is usually handed to a subagent.",
+        "Work that takes more than a moment is usually handed to a subagent.",
+    ),
+];
+
+/// 固定的字和施工单的引文一字不差（施工单和代码同一个提交，改一边这里就红）。直播的说明是第十三版：第十二版只换了
+/// [`THIRTEENTH`] 那四处，第十二版是第十一版只换了 [`TWELFTH`] 那五处，第十一版是第十版只换了 [`ELEVENTH`] 那两句；第十版是第九版（施工 LV-77）只把 [`ALREADY_ANSWERED`] 换成登记簿里第十版引的那一段。第九版和
 /// LV-77「第九版全文」那一节唯一的 `text` 代码块相同；和 LV-71「第八版全文」只有两处不同，照 LV-77「改什么」那一节的两个
 /// `text` 代码块：头一个接在第四句后面，后一个换掉关于画面的那一句。再往前几版照旧一版接一版地核对：第八版是第七版加 LV-71
 /// 的两句，第七版是 LV-32（第六版）加 LV-61 甲的三句。工具的说明照 LV-10 第三节丙。
@@ -222,10 +242,15 @@ fn the_fixed_texts_are_verbatim_from_the_order() {
     let tenth = quoted.split_once('」').unwrap().0;
     assert_eq!(ninth_whole.matches(ALREADY_ANSWERED).count(), 1);
     let mut whole = ninth_whole.replace(ALREADY_ANSWERED, tenth);
-    let twelfth = ledger.split_once("**第十二版**：").unwrap().1;
+    let thirteenth = ledger.split_once("**第十三版**：").unwrap().1;
+    let (thirteenth, twelfth) = thirteenth.split_once("**第十二版**：").unwrap();
     let (twelfth, eleventh) = twelfth.split_once("**第十一版**：").unwrap();
     let eleventh = eleventh.split_once("**第十版**：").unwrap().0;
-    let versions = [(eleventh, &ELEVENTH[..]), (twelfth, &TWELFTH[..])];
+    let versions = [
+        (eleventh, &ELEVENTH[..]),
+        (twelfth, &TWELFTH[..]),
+        (thirteenth, &THIRTEENTH[..]),
+    ];
     for (quoted, changes) in versions {
         for (old, new) in changes {
             assert_eq!(whole.matches(old).count(), 1, "{old}");
@@ -261,7 +286,7 @@ fn the_fixed_texts_are_verbatim_from_the_order() {
         "the sixth version with the three sentences after the fourth"
     );
     assert!(lv10.contains(&format!("\n> {LOGIN_TOOL}\n")), "LOGIN_TOOL");
-    assert_eq!(INTRO.len(), 4092);
+    assert_eq!(INTRO.len(), 4093);
     // 核心的 `session.note` 一块最多 4 KiB。
     assert!(INTRO.len() <= 4096);
 }
