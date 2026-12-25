@@ -18,7 +18,7 @@ pub const FILE: &str = "intro.json";
 /// 跟在指纹后面：是带着 `keep` 记的。
 const KEPT: &str = " keep";
 
-/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（第九版，施工 LV-77），指纹跟着换，记着
+/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（现在是第十版），指纹跟着换，记着
 /// 以前哪一版的都补记。
 #[must_use]
 pub fn mark() -> String {
@@ -137,23 +137,23 @@ mod tests {
         assert_eq!(notes(&core), 2);
     }
 
-    /// 会话里记着第八版（施工 LV-71 的原文，带着 `keep` 记的）的：开的时候补记第九版一次、照样带 `keep`（核心照同一种最近的那一
-    /// 块，常驻的就换成了第九版），再开不补；记着第九版的不补（施工 LV-77）。
+    /// 会话里记着第九版（施工 LV-77 的原文，带着 `keep` 记的）的：开的时候补记第十版一次、照样带 `keep`（核心照同一种最近的那一
+    /// 块，常驻的就换成了第十版），再开不补；记着第十版的不补。
     #[test]
-    fn a_session_with_the_eighth_version_gets_the_ninth_once() {
-        let lv71 = include_str!("../../../docs/construction/LV-71-主播回过的弹幕不用再回.md");
-        let eighth = lv71
-            .split("\n## 第八版全文\n\n```text\n")
+    fn a_session_with_the_ninth_version_gets_the_tenth_once() {
+        let lv77 = include_str!("../../../docs/construction/LV-77-直播的说明第九版.md");
+        let ninth = lv77
+            .split("\n## 第九版全文\n\n```text\n")
             .nth(1)
             .and_then(|rest| rest.split("\n```\n").next())
             .unwrap();
-        assert_ne!(eighth, INTRO);
+        assert_ne!(ninth, INTRO);
         let (core, client) = rig();
         core.answer("venue.session", |_| {
             Ok(json!({"session": "s1", "created": false}))
         });
-        let dir = TempDir::new("intro-eighth");
-        let marks = json!({"s1": fingerprint(eighth) + KEPT, "s2": mark()});
+        let dir = TempDir::new("intro-ninth");
+        let marks = json!({"s1": fingerprint(ninth) + KEPT, "s2": mark()});
         std::fs::write(dir.path().join(FILE), marks.to_string()).unwrap();
         let settings = Settings::default();
         let standing = crate::standing::Standing::default();
@@ -175,6 +175,6 @@ mod tests {
             Ok(json!({"session": "s2", "created": false}))
         });
         crate::scene::open(&client, 90002, &settings, Some(dir.path()), &standing).unwrap();
-        assert_eq!(notes(&core), 1, "the ninth version is not noted again");
+        assert_eq!(notes(&core), 1, "the tenth version is not noted again");
     }
 }
