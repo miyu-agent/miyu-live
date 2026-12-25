@@ -160,8 +160,20 @@ const NOT_THE_PICTURE: &str = "Nothing else from the stream reaches you: not the
 const ALREADY_ANSWERED: &str =
     "A message the streamer has already answered is usually left without another reply.";
 
-/// 固定的字和施工单的引文一字不差（施工单和代码同一个提交，改一边这里就红）。直播的说明是第十版：第九版（施工 LV-77）只把
-/// [`ALREADY_ANSWERED`] 换成登记簿里第十版引的那一段。第九版和
+/// 第十一版换掉的两句，和换成的（语音仓库施工 LV-91）：登记簿里第十一版照这个先后各引一遍。
+const ELEVENTH: [(&str, &str); 2] = [
+    (
+        "Every word of a reply is spoken, notes to yourself included.",
+        "Only the first paragraph of a reply is spoken. Every word of it is spoken, notes to yourself included.",
+    ),
+    (
+        "The streamer answers chat too, out loud, and those answers appear in this session as the streamer's lines.",
+        "The streamer answers chat too, out loud.",
+    ),
+];
+
+/// 固定的字和施工单的引文一字不差（施工单和代码同一个提交，改一边这里就红）。直播的说明是第十一版：第十版只换了 [`ELEVENTH`]
+/// 那两句；第十版是第九版（施工 LV-77）只把 [`ALREADY_ANSWERED`] 换成登记簿里第十版引的那一段。第九版和
 /// LV-77「第九版全文」那一节唯一的 `text` 代码块相同；和 LV-71「第八版全文」只有两处不同，照 LV-77「改什么」那一节的两个
 /// `text` 代码块：头一个接在第四句后面，后一个换掉关于画面的那一句。再往前几版照旧一版接一版地核对：第八版是第七版加 LV-71
 /// 的两句，第七版是 LV-32（第六版）加 LV-61 甲的三句。工具的说明照 LV-10 第三节丙。
@@ -185,7 +197,18 @@ fn the_fixed_texts_are_verbatim_from_the_order() {
     let quoted = quoted.split_once('「').unwrap().1;
     let tenth = quoted.split_once('」').unwrap().0;
     assert_eq!(ninth_whole.matches(ALREADY_ANSWERED).count(), 1);
-    assert_eq!(INTRO, ninth_whole.replace(ALREADY_ANSWERED, tenth), "INTRO");
+    let mut whole = ninth_whole.replace(ALREADY_ANSWERED, tenth);
+    let eleventh = ledger.split_once("**第十一版**：").unwrap().1;
+    let eleventh = eleventh.split_once("**第十版**：").unwrap().0;
+    for (old, new) in ELEVENTH {
+        assert_eq!(whole.matches(old).count(), 1, "{old}");
+        assert!(
+            eleventh.contains(&format!("「{old}」换成「{new}」")),
+            "{new}"
+        );
+        whole = whole.replace(old, new);
+    }
+    assert_eq!(INTRO, whole, "INTRO");
     let eighth = text_block(lv71, "## 第八版全文");
     let changes = text_blocks(lv77, "## 改什么");
     assert_eq!(changes.len(), 2);
@@ -213,7 +236,7 @@ fn the_fixed_texts_are_verbatim_from_the_order() {
         "the sixth version with the three sentences after the fourth"
     );
     assert!(lv10.contains(&format!("\n> {LOGIN_TOOL}\n")), "LOGIN_TOOL");
-    assert_eq!(INTRO.len(), 4086);
+    assert_eq!(INTRO.len(), 4062);
     // 核心的 `session.note` 一块最多 4 KiB。
     assert!(INTRO.len() <= 4096);
 }

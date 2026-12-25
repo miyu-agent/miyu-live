@@ -18,7 +18,7 @@ pub const FILE: &str = "intro.json";
 /// 跟在指纹后面：是带着 `keep` 记的。
 const KEPT: &str = " keep";
 
-/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（现在是第十版），指纹跟着换，记着
+/// 现在这一段说明的指纹：FNV-1a 64 位，十六进制。版本照原文认：原文换了一版（现在是第十一版），指纹跟着换，记着
 /// 以前哪一版的都补记。
 #[must_use]
 pub fn mark() -> String {
@@ -137,10 +137,10 @@ mod tests {
         assert_eq!(notes(&core), 2);
     }
 
-    /// 会话里记着第九版（施工 LV-77 的原文，带着 `keep` 记的）的：开的时候补记第十版一次、照样带 `keep`（核心照同一种最近的那一
-    /// 块，常驻的就换成了第十版），再开不补；记着第十版的不补。
+    /// 会话里记着第九版（施工 LV-77 的原文，带着 `keep` 记的）的：开的时候补记第十一版一次、照样带 `keep`（核心照同一种最近的那一
+    /// 块，常驻的就换成了第十一版），再开不补；记着第十一版的不补。
     #[test]
-    fn a_session_with_the_ninth_version_gets_the_tenth_once() {
+    fn a_session_with_the_ninth_version_gets_the_eleventh_once() {
         let lv77 = include_str!("../../../docs/construction/LV-77-直播的说明第九版.md");
         let ninth = lv77
             .split("\n## 第九版全文\n\n```text\n")
@@ -175,6 +175,6 @@ mod tests {
             Ok(json!({"session": "s2", "created": false}))
         });
         crate::scene::open(&client, 90002, &settings, Some(dir.path()), &standing).unwrap();
-        assert_eq!(notes(&core), 1, "the tenth version is not noted again");
+        assert_eq!(notes(&core), 1, "the eleventh version is not noted again");
     }
 }
