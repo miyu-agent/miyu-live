@@ -194,7 +194,7 @@ fn a_picture_becomes_one_line_with_the_image() {
     assert_eq!(rig.look(), json!({"seq": 10}));
     assert_eq!(
         rig.sent("blob.put"),
-        [json!({"data": BASE64.encode(BEFORE), "name": "stream.jpg"})]
+        [json!({"data": BASE64.encode(BEFORE), "name": "stream-1700000000000.jpg"})]
     );
     let lines = rig.sent("session.send");
     assert_eq!(lines.len(), 1);
@@ -204,7 +204,7 @@ fn a_picture_becomes_one_line_with_the_image() {
     assert_eq!(line["venue"]["name"], "screen");
     assert_eq!(
         line["attachments"],
-        json!([{"blob": "sha256:00", "name": "stream.jpg", "media_type": "image/jpeg"}])
+        json!([{"blob": "sha256:00", "name": "stream-1700000000000.jpg", "media_type": "image/jpeg"}])
     );
     let said = line["text"].as_str().unwrap();
     let time = said
@@ -315,6 +315,25 @@ fn without_a_picture_nothing_is_recorded() {
     assert_eq!(log.matches("\"trouble\"").count(), 4, "{log}");
     assert!(!log.contains(PASSWORD), "{log}");
     assert!(!format!("{:?}", rig.core.received()).contains(PASSWORD));
+}
+
+/// 每张的名字都不一样：同名的核心接着编号，满 1000 张就再也存不进（施工 LV-94）。
+#[test]
+fn every_picture_has_its_own_name() {
+    let rig = Rig::new("screen-names");
+    rig.shown();
+    rig.clock.advance(1_000);
+    rig.obs.set_picture(OTHER);
+    rig.shown();
+    let names: Vec<_> = rig
+        .sent("blob.put")
+        .iter()
+        .map(|params| params["name"].clone())
+        .collect();
+    assert_eq!(
+        names,
+        ["stream-1700000000000.jpg", "stream-1700000001000.jpg"]
+    );
 }
 
 /// 核心不收（存不下、记不进）：回没有，写一行日志，下一次照样再试。

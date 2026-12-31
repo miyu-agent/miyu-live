@@ -204,13 +204,16 @@ impl Screen {
                 })
                 .ok()
         };
-        let stored = call("blob.put", json!({"data": data, "name": "stream.jpg"}))?;
+        let at = self.clock.unix_ms();
+        // 每张各用各的名字：核心照名字存进会话的附件目录，都叫一个名字的，每存一张要先读一遍前面的，满 1000 张就再也存不进
+        // （施工 LV-94）。
+        let name = format!("stream-{at}.jpg");
+        let stored = call("blob.put", json!({"data": data, "name": name}))?;
         let count = {
             let mut memory = lock(&self.memory);
             memory.count += 1;
             memory.count
         };
-        let at = self.clock.unix_ms();
         let speaker = if owner {
             json!({"external": OWNER})
         } else {
